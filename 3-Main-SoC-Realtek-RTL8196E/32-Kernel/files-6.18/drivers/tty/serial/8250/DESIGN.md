@@ -4,7 +4,7 @@
 |---|---|
 | **Last updated** | 2026-07-18 |
 | **Driver version** | 1.7 |
-| **Active release** | v4.8.0 (kernels `6.18.62` and `7.3.3`, `-rtl8196e-v4.8.0`) |
+| **Active release** | v4.8.1 (kernels `6.18.66` and `7.3.7`, `-rtl8196e-v4.8.1`) |
 
 Architecture companion to [`AUDIT.md`](AUDIT.md). This is the glue
 driver for **UART1 = ttyS1 = the EFR32 radio link** — the wire under

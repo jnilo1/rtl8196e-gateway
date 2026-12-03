@@ -22,6 +22,20 @@ announcements. Reviews are recorded here so the next one starts from a date.
 |---|---|---|
 | 2026-09-03 | 1.38.0-r4, 40 patches | **Bump to 1.38.0** — done the same day. Upstream moved; the port had pinned 1.37.0 four weeks before 1.38.0 was released. |
 | 2026-11-09 | 1.38.0-r8, 42 patches | **No change.** Upstream still at 1.38.0; none of Alpine's four commits since r4 touches an applet or option this build ships. |
+| 2026-12-02 | 1.38.0-r9, 42 patches | **No change.** Upstream still at 1.38.0; Alpine's one commit since r8 changes its `httpd` service files, not BusyBox code, and `httpd` is not built here. |
+
+Detail for 2026-12-02. Alpine's one commit on `main/busybox` since r8, checked
+against `busybox.config`:
+
+- r9, `670c4c33` "set explicit document root and user for httpd service", listed
+  under `secfixes` as CVE-2026-140044. It adds an `httpd.confd` and makes Alpine's
+  `httpd.initd` start the daemon with `-h /var/www/localhost/htdocs -u nobody`
+  instead of the bare `-f`, which served the working directory as root. Only the
+  OpenRC service files change: the patch list is the same 42, and no BusyBox source
+  is touched. `CONFIG_HTTPD` is not set here, so there is no `httpd` applet to start.
+
+No new patch at all, so the 15 imported patches are still Alpine's current set for
+what this build ships.
 
 Detail for 2026-11-09. Alpine's four commits on `main/busybox` since r4, each
 checked against `busybox.config`:

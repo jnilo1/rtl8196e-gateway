@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 180
     # Only releases that carry a layout have something to guard.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Skip when the 6.18 line has no recorded layout
         id: has-layout
@@ -58,11 +58,11 @@ jobs:
 
       - name: Set up Docker Buildx
         if: steps.has-layout.outputs.present == 'yes'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Build the toolchain image (cached between runs)
         if: steps.has-layout.outputs.present == 'yes'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: 1-Build-Environment
           file: 1-Build-Environment/Dockerfile

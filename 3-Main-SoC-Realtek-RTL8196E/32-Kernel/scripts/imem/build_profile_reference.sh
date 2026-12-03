@@ -8,8 +8,8 @@ KERNEL_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 KERNEL_LINE="${1:-}"
 
 case "$KERNEL_LINE" in
-    6.18) KERNEL_VERSION=6.18.62 ;;
-    7.3)  KERNEL_VERSION=7.3.3 ;;
+    6.18) KERNEL_VERSION=6.18.66 ;;
+    7.3)  KERNEL_VERSION=7.3.7 ;;
     *)
         echo "usage: $0 {6.18|7.3}" >&2
         exit 2

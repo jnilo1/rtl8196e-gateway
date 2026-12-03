@@ -4,7 +4,7 @@
 |---|---|
 | **Last updated** | 2026-09-30 |
 | **Driver version** | 1.7 |
-| **Active release** | v4.8.0 (kernels `6.18.62` and `7.3.3`, `-rtl8196e-v4.8.0`) |
+| **Active release** | v4.8.1 (kernels `6.18.66` and `7.3.7`, `-rtl8196e-v4.8.1`) |
 
 This document explains what the driver does, why it exists, and the key
 choices that shaped the stabilised code in

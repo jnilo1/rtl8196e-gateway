@@ -38,12 +38,12 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Cache the pristine tarball, keyed on build_kernel.sh (which pins
       # KERNEL_VERSION). A version bump invalidates the cache and re-downloads.
       - name: Cache pristine kernel tarball
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: 3-Main-SoC-Realtek-RTL8196E/32-Kernel/linux-*.tar.xz
           key: kernel-tarball-${{ hashFiles('3-Main-SoC-Realtek-RTL8196E/32-Kernel/build_kernel.sh') }}

@@ -5,10 +5,10 @@
  #include <linux/random.h>
  #include <linux/sysctl.h>
 +#include <linux/workqueue.h>
+ #include <linux/bitmap.h>
  
  #include <linux/uaccess.h>
- #include <asm/unistd.h>
-@@ -1342,6 +1343,113 @@
+@@ -1343,6 +1344,113 @@
  }
  EXPORT_SYMBOL_GPL(add_timer_on);
  

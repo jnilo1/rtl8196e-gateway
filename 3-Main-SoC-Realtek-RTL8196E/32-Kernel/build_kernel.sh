@@ -51,12 +51,12 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 KERNEL="${KERNEL:-6.18}"
 case "$KERNEL" in
     6.18)
-        KERNEL_VERSION="6.18.62"        # exact tarball version
+        KERNEL_VERSION="6.18.66"        # exact tarball version
         KERNEL_MAJOR_MINOR="6.18"       # stable family (paths, image name)
         KERNEL_MAJOR="6.x"              # kernel.org /pub/linux/kernel/v${MAJOR}/
         ;;
     7.3)
-        KERNEL_VERSION="7.3.3"          # exact tarball version (linux-7.3.3.tar.xz)
+        KERNEL_VERSION="7.3.7"          # exact tarball version (linux-7.3.7.tar.xz)
         KERNEL_MAJOR_MINOR="7.3"
         KERNEL_MAJOR="7.x"
         ;;

@@ -1,6 +1,6 @@
 --- a/net/core/dev.c
 +++ b/net/core/dev.c
-@@ -168,6 +168,12 @@
+@@ -170,6 +170,12 @@
  #include "devmem.h"
  #include "net-sysfs.h"
  
@@ -13,7 +13,7 @@
  static DEFINE_SPINLOCK(ptype_lock);
  struct list_head ptype_base[PTYPE_HASH_SIZE] __read_mostly;
  
-@@ -6805,7 +6811,7 @@
+@@ -6846,7 +6852,7 @@
   * The entry's receive function will be scheduled to run.
   * Consider using __napi_schedule_irqoff() if hard irqs are masked.
   */
@@ -22,7 +22,7 @@
  {
  	unsigned long flags;
  
-@@ -6857,7 +6863,7 @@
+@@ -6898,7 +6904,7 @@
   * because the interrupt disabled assumption might not be true
   * due to force-threaded interrupts and spinlock substitution.
   */
@@ -31,7 +31,7 @@
  {
  	if (!IS_ENABLED(CONFIG_PREEMPT_RT))
  		____napi_schedule(this_cpu_ptr(&softnet_data), n);
-@@ -6866,7 +6872,7 @@
+@@ -6907,7 +6913,7 @@
  }
  EXPORT_SYMBOL(__napi_schedule_irqoff);
  

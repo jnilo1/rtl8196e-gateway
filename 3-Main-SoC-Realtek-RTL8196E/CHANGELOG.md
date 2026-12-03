@@ -6,6 +6,130 @@ rootfs (33-), and userdata (34-).
 
 ---
 
+## [4.8.1] - 2026-12-03
+
+### Kernel — Linux 6.18.62 → 6.18.66 on the production line, with a new I-MEM policy
+
+The production line moves to the 6.18.66 point release. Images regenerated:
+`{lidl, sengled-e39-g8c} × {6.18}`. `uname -r` reads `6.18.66-rtl8196e-v4.8.1`.
+The benches below ran on the same sources before the 4.8.1 version stamp, which
+changes only that string (the images are the same size). Three patches were
+refreshed for context only (`kernel-time-timer.c`, where upstream added an
+`#include <linux/bitmap.h>` next to ours, `net-core-dev.c`, `net-core-gro.c`);
+their added and removed lines are unchanged. The 6.18.66 build is unpadded (no
+recorded text layout).
+
+The 6.18.62 I-MEM policy no longer fits the window on 6.18.66: 15900 of 15872
+bytes, 28 over. Two of its sections grew upstream: `__inet_lookup_established`
+(536 → 560 bytes, "inet: reject unhashed sockets during established lookups",
+6.18.63) and `skb_cloned` (52 → 56 bytes, "net: shrink the payload-only part of
+skb dataref to one bit", 6.18.65). The line gets a policy re-selected from
+empty-window profiles captured on 6.18.66, with the same RX weight as before (0.1):
+`scripts/imem/policies/6.18.66.tsv`, 89 sections, 15868/15872 bytes, bootstrap
+retention 96.0 %.
+
+Policy choice, benched on the Lidl bench box in one session, each candidate between
+runs of the shipped 6.18.62 image (the 6.18.62 policy cannot be built on 6.18.66, so
+the reference is the previous release itself; 11 TX / 11 RX reps each):
+
+| Image | TCP TX | TCP RX |
+|---|---:|---:|
+| 6.18.62 (v4.8.0), three runs | 83.9 / 84.2 / 84.7 | 93.7 / 93.2 / 93.8 |
+| **6.18.66, RX weight 0.1 (shipped)** | **85.1** | **93.7** |
+| 6.18.66, RX weight 0.25 (rejected) | 83.7 | 93.0 |
+
+Both weights hold the previous release within the bench noise; 0.1 keeps the higher
+TX. The bump is throughput-neutral.
+
+Release bench of the shipped Lidl image (it links identically to the 0.1 candidate
+above; only the build timestamp differs): TCP RX 93.5 Mbit/s (93.0–93.8), TCP TX
+83.5 Mbit/s (81.6–85.1), UDP RX 47.3 Mbit/s at 51 % loss, UDP TX 35.9 Mbit/s at 0 %
+loss; zero retransmissions and a clean `dmesg`. The TCP-phase `rx_drop` (+42)
+matches the reference images of the paired session (+42).
+
+### Kernel — Linux 7.3.3 → 7.3.7 on the experimental line, with a new I-MEM policy
+
+The experimental line moves to the 7.3.7 point release. Images regenerated:
+`{lidl, sengled-e39-g8c} × {7.3}`. `uname -r` reads `7.3.7-rtl8196e-v4.8.1`; as
+for 6.18, the benches below ran before the 4.8.1 version stamp. Four patches were refreshed
+for context only (`include-linux-hrtimer.h`, `kernel-time-timer.c`,
+`net-core-dev.c`, `net-core-gro.c`); their added and removed lines are unchanged.
+The 7.3.7 build is unpadded.
+
+The 7.3.3 I-MEM policy overflows the window on 7.3.7 by the same 28 bytes, for the
+same two upstream changes (7.3.4 and 7.3.6). The line gets a policy re-selected
+from empty-window profiles captured on 7.3.7, with the same RX weight as before
+(0.25): `scripts/imem/policies/7.3.7.tsv`, 101 sections, 15868/15872 bytes,
+bootstrap retention 94.8 %.
+
+Policy choice, benched on the Lidl bench box in one session, each candidate between
+runs of the shipped 7.3.3 image (11 TX / 11 RX reps each):
+
+| Image | TCP TX | TCP RX |
+|---|---:|---:|
+| 7.3.3 (v4.8.0), three runs | 85.7 / 85.9 / 86.7 | 93.8 / 93.3 / 93.2 |
+| 7.3.7, RX weight 0.1 (rejected) | 85.1 | 91.0 |
+| **7.3.7, RX weight 0.25 (shipped)** | **86.4** | **93.0** |
+
+Weight 0.1 loses 2.4 Mbit/s of TCP RX; 0.25 holds the previous release within the
+bench noise.
+
+Release bench of the shipped Lidl image (it links identically to the 0.25
+candidate above; only the build timestamp differs): TCP RX 93.6 Mbit/s
+(91.7–93.7), TCP TX 86.6 Mbit/s (85.3–87.7), UDP RX 42.2 Mbit/s at 56 % loss, UDP
+TX 35.9 Mbit/s at 0 % loss; zero retransmissions and a clean `dmesg`. The
+TCP-phase `rx_drop` (+41) matches the reference images of the paired session (+40
+to +41).
+
+### Fixed: otbr-agent kept its vendor name and model only until a factory reset
+
+A factory reset over the REST API (`DELETE /node`) left the border router advertising
+the OpenThread defaults: mDNS instance name `OpenThread BR (unspecified vendor) #xxxx`
+and empty `vn=` / `mn=` TXT records instead of `Lidl Silvercrest #xxxx`,
+`vn=Lidl`, `mn=Silvercrest` (`Sengled E39-G8C` on that board), until otbr-agent
+restarted. Home Assistant sends that reset from the Thread panel's "Reset border
+router" action, before it forms a new `ha-thread-xxxx` network.
+
+Cause: the reset rebuilds the OpenThread instance in place (`RcpHost::Reset()`), and
+the vendor name, the model, the Border Agent service base name and its vendor TXT
+data had been set on the previous instance only, once at startup. The fix, which makes
+`RcpHost` keep what it set and set it again on the new instance, was contributed
+upstream from this project (openthread/ot-br-posix#3695, commit `904b41a7`) and ships
+in ot-br-posix v2026.12.0, now the pinned release (see below). The local patch that
+carried it before, `patches/otbr-reapply-instance-settings-after-reset.patch`, is
+gone.
+
+Checked on the bench box with the local patch, Thread disabled and no network formed:
+without it, one `DELETE /node` empties the names (v4.7.0 and v4.8.0 otbr-agent alike);
+with it, two resets in a row keep them, the process is the same before and after,
+`GET /node` still answers and `/api/actions` still answers 404. The upstream version
+differs from that patch (reworked in review), so the same check was run again with the
+v2026.12.0 otbr-agent, with the same result: two resets in a row, same process, each
+new mDNS instance still `Lidl Silvercrest #xxxx` with `vn=Lidl` / `mn=Silvercrest`.
+Not exercised: Home Assistant's own reset-and-form sequence. On a box already in that
+state, `S70otbr restart` puts the names back.
+
+### Changed: otbr-agent / ot-ctl — ot-br-posix v2026.11.0 → v2026.12.0
+
+The Thread Border Router moves one upstream release forward (`otbr-agent --version`
+now reports `…-671-g5b0d7319`, OpenThread core `d1f8c0a6b`). Besides the reset fix
+above, upstream brings, for the features this build enables: Thread prefix routes
+are installed with metric 1 instead of the kernel's 256, so they win over routes to
+the same prefixes learned on the LAN from other border routers' advertisements, and
+outstanding SRP updates are aborted when the advertising proxy stops. The two Home
+Assistant REST patches and the UART software flow control patch apply unchanged. The
+migration, join and REST action changes in this release are reached only through
+D-Bus or `/api/actions`, both off here. otbr-agent grows by 1.5 KB.
+
+### Fixed: `/etc/version` listed outdated component versions
+
+The component list in `/etc/version` was not updated with the components: v4.8.0
+showed `linux 6.18.54`, `nano 9.2` and `otbr-agent v2026.09.0` while it shipped
+6.18.62, 9.3 and v2026.11.0. The list now matches what is built (otbr-agent
+v2026.12.0, see above), and the update procedures for the kernel, the rootfs and the
+userdata programs now update their line, while the pre-release check compares every
+line with the version the build scripts actually use.
+
 ## [4.8.0] - 2026-11-09
 
 ### Kernel — Linux 6.18.54 → 6.18.62 on the production line, with a new I-MEM policy

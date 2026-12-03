@@ -45,7 +45,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 # version of 2026.5 AND switches its callers to camelCase.
 # To update: check https://github.com/openthread/ot-br-posix/releases
 #            or test with: ./build_otbr.sh main
-OTBR_DEFAULT="v2026.11.0"  # released 2026-11-01, openthread submodule ecd308b4a00f
+OTBR_DEFAULT="v2026.12.0"  # released 2026-12-01, openthread submodule d1f8c0a6badb
 BRANCH="${1:-$OTBR_DEFAULT}"
 SOURCE_DIR="${SCRIPT_DIR}/ot-br-posix"
 BUILD_DIR="${SCRIPT_DIR}/build"

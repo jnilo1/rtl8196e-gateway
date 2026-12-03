@@ -8,8 +8,8 @@ LINE="${1:-}"
 MANIFEST="${2:-}"
 
 case "$LINE" in
-	6.18) VERSION=6.18.62 ;;
-	7.3) VERSION=7.3.3 ;;
+	6.18) VERSION=6.18.66 ;;
+	7.3) VERSION=7.3.7 ;;
 	*) echo "usage: $0 <6.18|7.3> <selection-manifest.json>" >&2; exit 2 ;;
 esac
 [ -f "$MANIFEST" ] || { echo "manifest not found: $MANIFEST" >&2; exit 2; }

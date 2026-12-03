@@ -95,6 +95,12 @@ structural gate yet cost TX: the 7.2.8 policy on 7.3.3 lost 3.2 Mbit/s against
 | 7.3.3 | reference (7.2.8 image) | 86.9 | 93.6 | mean of four runs |
 | 7.3.3 | 0.1 | 85.6 | 93.3 | lower TX |
 | 7.3.3 | 0.25 | 86.5 | 93.3 | shipped |
+| 6.18.66 | reference (6.18.62 image) | 84.3 | 93.6 | mean of three runs |
+| 6.18.66 | 0.1 | 85.1 | 93.7 | shipped |
+| 6.18.66 | 0.25 | 83.7 | 93.0 | passes, lower TX |
+| 7.3.7 | reference (7.3.3 image) | 86.1 | 93.4 | mean of three runs |
+| 7.3.7 | 0.1 | 85.1 | 91.0 | RX regression |
+| 7.3.7 | 0.25 | 86.4 | 93.0 | shipped |
 
 Build the production-layout candidate from the resulting manifest:
 
@@ -166,7 +172,7 @@ kept alive by `-u`) inserted in `obj-y` order ahead of chosen objects so that
 each zone of hot functions lands either on the previous release's colours or
 exactly on its own. Layouts live under `layouts/<KERNEL_VERSION>/`. The
 mechanism is dormant for the pinned releases: only `layouts/6.18.51/` exists,
-so 6.18.62 and 7.3.3 build unpadded. A layout holds:
+so 6.18.66 and 7.3.7 build unpadded. A layout holds:
 
 - `pads.patch` — the pad objects and their Makefile insertions; applied by
   `build_kernel.sh` after `patches-<line>/` to **production builds only**
