@@ -430,6 +430,17 @@ static int rtl8196e_port_from_mask(u16 mask)
 	return -EINVAL;
 }
 
+/* An interface spanning several ports has carrier while any member port has link. */
+static bool rtl8196e_link_any(struct rtl8196e_priv *priv)
+{
+	int port;
+
+	for (port = 0; port < 5; port++)
+		if ((priv->portmask & BIT(port)) && rtl8196e_hw_link_up(&priv->hw, port))
+			return true;
+	return false;
+}
+
 /* Periodic link poll timer: update carrier state and reschedule. */
 static void rtl8196e_link_timer_fn(struct timer_list *t)
 {
@@ -442,7 +453,7 @@ static void rtl8196e_link_timer_fn(struct timer_list *t)
 	if (unlikely(READ_ONCE(priv->swcore_recovery_failed))) {
 		netif_carrier_off(priv->ndev);
 	} else {
-		link = rtl8196e_hw_link_up(&priv->hw, priv->phy_port);
+		link = rtl8196e_link_any(priv);
 		if (link)
 			netif_carrier_on(priv->ndev);
 		else
@@ -616,15 +627,19 @@ rearm:
 static int rtl8196e_hw_reprogram(struct rtl8196e_priv *priv)
 {
 	struct net_device *ndev = priv->ndev;
-	int ret;
+	int ret, port;
 
 	rtl8196e_hw_set_rx_rings(&priv->hw,
 				   rtl8196e_ring_rx_pkthdr_base(priv->ring),
 				   rtl8196e_ring_rx_mbuf_base(priv->ring));
 	rtl8196e_hw_set_tx_ring(&priv->hw, rtl8196e_ring_tx_desc_base(priv->ring));
-	ret = rtl8196e_hw_init_phy(&priv->hw, priv->phy_port, priv->phy_id);
-	if (ret)
-		return ret;
+	for (port = 0; port < 5; port++) {
+		if (!(priv->portmask & BIT(port)))
+			continue;
+		ret = rtl8196e_hw_init_phy(&priv->hw, port, port == priv->phy_port ? priv->phy_id : port);
+		if (ret)
+			return ret;
+	}
 	ret = rtl8196e_hw_vlan_setup(&priv->hw, priv->vlan_id, 0,
 				     priv->portmask | rtl8196e_cpu_port_mask,
 				     priv->iface.untag_ports);
@@ -695,7 +710,7 @@ static int rtl8196e_open(struct net_device *ndev)
 
 	netdev_reset_queue(ndev);	/* rings are pristine (stop() reset them) */
 	netif_start_queue(ndev);
-	link = rtl8196e_hw_link_up(&priv->hw, priv->phy_port);
+	link = rtl8196e_link_any(priv);
 	if (link)
 		netif_carrier_on(ndev);
 	else
@@ -1290,7 +1305,7 @@ static __iram irqreturn_t rtl8196e_isr(int irq, void *dev_id)
 	rtl8196e_writel(status, CPUIISR);
 
 	if (unlikely(status & LINK_CHANGE_IP)) {
-		link = rtl8196e_hw_link_up(&priv->hw, priv->phy_port);
+		link = rtl8196e_link_any(priv);
 		if (link)
 			netif_carrier_on(ndev);
 		else

@@ -212,7 +212,9 @@ The four `.c` files build into `rtl8196e_eth.o` (`Makefile` in this directory).
 
 - Minimal PHY init sequence extracted from legacy driver, isolated in
   `rtl8196e_hw.c`.
-- Link status read from port registers (PSRPx).
+- Link status read from port registers (PSRPx). With several
+  `member-ports`, every member PHY is initialised and the carrier is up
+  while any of them has link.
 - `netif_carrier_on/off` updated on link change IRQ and poll timer.
 - Link poll timer interval configurable via DT (`link-poll-ms`) or module
   param.
