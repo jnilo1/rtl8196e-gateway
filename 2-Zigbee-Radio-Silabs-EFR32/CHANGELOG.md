@@ -6,6 +6,31 @@ All notable changes to the EFR32 firmware and tooling are documented here.
 
 ## [Unreleased]
 
+### Docker — Mosquitto pinned to 2.1.4 (security fix)
+
+The four compose files that run Mosquitto named no precise version, so each host kept
+whichever image it had first downloaded. Mosquitto 2.1.0 to 2.1.2 have a
+[critical vulnerability](https://github.com/eclipse-mosquitto/mosquitto/security/advisories/GHSA-6j8m-r32v-4h38)
+(CVE-2026-110486) in their built-in websockets listener, which can lead to remote code
+execution. These stacks open that listener on port 9001, without a password, to the
+local network. The files now pin `eclipse-mosquitto:2.1.4-alpine`:
+
+- `24-NCP-UART-HW/docker/docker-compose.yml`
+- `25-RCP-UART-HW/docker/docker-compose-zigbee.yml`
+- `25-RCP-UART-HW/docker/docker-compose-multipan.yml`
+- `26-OT-RCP/docker/docker-compose-zoh.yml`
+
+**If you run one of these stacks, check your version**, from the folder of the compose
+file: `docker compose -f <compose-file> exec mosquitto mosquitto -h` prints it on the
+first line. To update, take the new compose file and run
+`docker compose -f <compose-file> up -d`. With an older compose file, run
+`docker compose -f <compose-file> pull mosquitto` first: `up -d` alone does not replace
+an image already on the host.
+
+**Tested:** 2.1.4 with the `mosquitto.conf` of each of the three folders, in an isolated
+container: both ports open, a message published and received on 1883, a websockets
+connection accepted on 9001. **Not tested:** the complete stacks with this image.
+
 ### Docker — Home Assistant 2026.12.2 (security fix) and matter.js server 1.6.1
 
 The three compose files that run Home Assistant move from `2026.9.2` to `2026.12.2`:

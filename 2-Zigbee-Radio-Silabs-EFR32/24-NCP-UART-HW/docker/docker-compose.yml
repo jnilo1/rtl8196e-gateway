@@ -22,7 +22,11 @@ services:
   # MQTT broker
   mosquitto:
     container_name: mosquitto
-    image: eclipse-mosquitto
+    # Pinned to a release tag. 2.1.4-alpine == latest as of 2026-12-14, digest:
+    #   sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+    # Do not use 2.1.0 to 2.1.2: critical vulnerability in the websockets listener,
+    # which mosquitto.conf opens on port 9001.
+    image: eclipse-mosquitto:2.1.4-alpine
     ports:
       - "1883:1883"
       - "9001:9001"
