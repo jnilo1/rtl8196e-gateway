@@ -165,6 +165,35 @@ resolve_ipv4() {
     return 1
 }
 
+# save_live_thread_settings <skel_dir> <ssh_target> [ssh_opts...]
+#
+# Releases up to v4.8.1 ran otbr-agent from /tmp/thread (tmpfs) and copied the
+# settings to /userdata/thread only when the Thread dataset changed, so on such
+# a gateway the flash copy the caller's SAVE_FILES list just pulled is old: it
+# carries the frame counters and the child table of the last dataset change.
+# This lays the RAM copy over it in <skel_dir>/thread, so the upgrade itself
+# starts from current settings. Later releases write to /userdata/thread
+# directly and remove /tmp/thread at start, so there the remote test fails and
+# this is a no-op.
+#
+# Best-effort like preserve_user_additions below: any error is a silent no-op.
+save_live_thread_settings() {
+    local skel_dir="$1" target="$2"; shift 2  # remaining args = ssh opts
+    [ -d "$skel_dir" ] || return 0
+
+    local tarball
+    tarball=$(mktemp) || return 0
+    ssh_retry "$@" "$target" \
+        "[ -d /tmp/thread ] && tar cf - -C /tmp thread 2>/dev/null" \
+        > "$tarball" 2>/dev/null || true
+    if [ -s "$tarball" ] &&
+       tar xf "$tarball" -C "$skel_dir" 2>/dev/null; then
+        echo "Thread settings taken from the running border router (RAM copy)."
+    fi
+    rm -f "$tarball"
+    return 0
+}
+
 # preserve_user_additions <skel_dir> <ssh_target> [ssh_opts...]
 # Carry every user-added path across a userdata reflash. The flashed userdata is
 # rebuilt from the skeleton, which would otherwise drop anything a user added
@@ -187,6 +216,12 @@ resolve_ipv4() {
 # Runs only on the live-gateway (upgrade) path — the caller already has an SSH
 # session. Best-effort: no SSH, no extra paths, or any error → silent no-op, so
 # it never blocks a flash. Reuses ssh_retry above.
+# Paths an earlier release shipped under /userdata and this one no longer does.
+# They are absent from the skeleton, so without this list they would count as
+# user additions and follow a gateway from upgrade to upgrade. Space-separated,
+# relative to /userdata.
+USERDATA_RETIRED_PATHS="usr/sbin/otbr-monitor"
+
 preserve_user_additions() {
     local skel_dir="$1" target="$2"; shift 2  # remaining args = ssh opts
     [ -d "$skel_dir" ] || return 0
@@ -215,6 +250,7 @@ preserve_user_additions() {
         rel="${p#./}"; rel="${rel%/}"
         [ -n "$rel" ] || continue
         case "$present" in *"${nl}${rel}${nl}"*) continue ;; esac
+        case " $USERDATA_RETIRED_PATHS " in *" ${rel} "*) continue ;; esac
         extras="${extras}${rel}${nl}"
     done <<EOF
 $listing

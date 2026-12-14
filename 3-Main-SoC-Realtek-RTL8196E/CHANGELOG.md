@@ -6,6 +6,187 @@ rootfs (33-), and userdata (34-).
 
 ---
 
+## [4.8.2] - 2026-12-14
+
+### Fixed: the Thread border router restarted from old frame counters and an old child table
+
+`otbr-agent` ran with its settings in `/tmp/thread` (RAM). `otbr-monitor` copied
+them to `/userdata/thread` only when the active dataset changed, and `S70otbr
+start` copied the flash version back over RAM. A reboot, an `S70otbr restart` and
+`recover_efr32` therefore all resumed from the settings as they were at the last
+dataset change. On a border router in service for six months the flash copy still
+dated from the day the network was formed: key sequence 0 and frame counters of
+about 1000, while the running network was at key sequence 8.
+
+OpenThread is not built for that. It stores its MLE and MAC frame counters 1000
+ahead of the ones in use and resumes from the stored values, so with an old
+snapshot each start reuses frame counters already sent under the same key, and
+neighbours that still hold the border router as a neighbour discard its frames
+until they time it out. The snapshot also lacks every child that joined since —
+a sleepy child the border router no longer knows gets no answer to its Child
+Update Request — and the SRP server port and border-router prefixes OpenThread
+saves for its own restart logic.
+
+`S70otbr` now runs `otbr-agent` with `--data-path /userdata/thread`, so each
+OpenThread write goes to flash and nothing is copied either way. The
+`otbr-monitor` daemon, which made that copy, is gone altogether (next entry).
+
+**Flash wear: not a concern.** The RAM directory was meant to spare the flash, so
+the writes were measured for ten days on a border router in service (four routers,
+a few sleepy children, 17 SRP hosts), with the new counters of the flash driver
+(see the kernel entry below). They cover the whole chip, not only Thread:
+
+| Over 9.9 days | Measured | Per year at that rate |
+|---|---|---|
+| Written to the flash | 416 KB (42 KB a day) | 15 MB |
+| 64 KiB blocks erased | 2, each a different block | at most about 230, or 1.2 per block |
+
+The flash is specified for at least 100,000 erases **per block**. JFFS2 spreads the
+erases over the 192 blocks of the partition; even if they all fell on a single one,
+it would last more than 400 years, and more than 40 on a network that writes ten
+times as much. The yearly erase figure counts one erase per 64 KiB written; the two
+erases seen would give about 75 a year. `otbr-agent` restarted once during the ten
+days, after a radio timeout, but the gateway did not, so the counters cover the
+whole period. They can be read on any gateway: see
+[Flash wear](34-Userdata/ot-br-posix/README.md#flash-wear).
+
+- **Speed.** On the development gateway 200 settings updates (300 bytes, `fsync`,
+  rename) took 9.9 s on `/userdata` against 8.4 s on tmpfs, the slowest single one
+  180 ms against 50 ms, process start-up included.
+- **Upgrading.** A gateway updated in place still has the newer settings in
+  `/tmp/thread` until it reboots: `S70otbr start` takes them over once and removes
+  the directory. `flash_install_rtl8196e.sh` and `flash_remote.sh` do the same from
+  the host (`save_live_thread_settings` in `lib/ssh.sh`): against a gateway running
+  v4.8.1 or older they lay the RAM copy over the flash copy they save, so the
+  upgrade itself starts from current settings.
+- **Tested** on the development gateway with no Thread network formed: the agent
+  creates and rewrites its settings file on `/userdata/thread`, and the file is
+  read back unchanged after an `S70otbr restart`, a reboot and `recover_efr32`; the
+  in-place takeover and the host-side helper were both run against the previous
+  layout. Then on a border router in service (four routers, one sleepy child),
+  updated in place: after the `S70otbr` restart it was detached for 0.35 s and
+  resumed as leader of the same partition, with its child restored from the
+  settings and no frame from an unknown neighbour. Its previous start, a reboot
+  on the old layout after a longer outage, had spent 14.6 s detached and formed a
+  new partition. The same border router then went through a full reboot, for a
+  kernel flash: detached for 0.46 s, leader of the same partition again, its four
+  routers back within 5 s, and all 17 SRP hosts registered at the next check. Its
+  sleepy child was restored from the settings but did not answer before its
+  four-minute timeout; it attached again by itself 8.7 minutes after the start, and
+  why it took that long was not established. **Not tested:** a network with many
+  children.
+
+### Changed: the `otbr-monitor` daemon is replaced by `otbr-agent` parameters and a status LED script
+
+`otbr-monitor` ran next to `otbr-agent` and did five things. Each is now done
+where it belongs, and the daemon, its source and its 139 KB binary are removed.
+
+| What it did | Now |
+|---|---|
+| copied the Thread settings to flash | `otbr-agent` writes them there itself (previous entry) |
+| cycled the SRP server two minutes after each start | nothing: OpenThread changes the port itself (below) |
+| set the OpenThread log level to 2 | `-d 4`, which `otbr-agent` already had, is also that level |
+| set the transmit power to +3 dBm after each agent start | `tx-power=4` in the agent's radio URL |
+| drove the STATUS LED | `otbr-led`, a short shell script started by `S70otbr` |
+
+**SRP server cycle.** Since v3.5.0 the border router disabled its SRP server for
+30 s and enabled it again two minutes after Thread came up, whenever it had a
+direct child. The cycle changes the server's UDP port, which makes every SRP
+client register again at once instead of at its next lease renewal. OpenThread
+changes the port by itself at each start, taking the one after the port it saved —
+but the saved port was part of the settings that never reached the flash, so the
+server always came back on the same port. With the settings on flash the cycle has
+nothing left to repair, and it costs an outage. Measured on a border router in
+service (four routers, one child, 17 SRP hosts, 34 services), across one
+`S70otbr` restart with the cycle and one without:
+
+| After the stop | With the cycle | Without |
+|---|---|---|
+| first host registered again | 15 s | 17 s |
+| all 17 hosts and 34 services back | 32 s | 38 s |
+| at 129 s | the cycle disables the server: 0 host | no change |
+| at 163 s | server enabled again, registrations resume | no change |
+| at 184 s | all 17 hosts back a second time | no change |
+| SRP port | 53539 → 53541, two steps | 53541 → 53542, one step |
+
+The cycle removed every registration that was already in place and left the
+network 55 s without one. It also ran after each `S70otbr start`, not once per
+boot as its comments said: the script cleared its flag at every start.
+
+**Transmit power.** `tx-power` is a radio URL parameter of the OpenThread release
+this firmware builds; `otbr-agent` applies it when it initialises the radio.
+Measured on the development gateway after a hardware reset of the radio, nothing
+else running: 0 dBm without the parameter (the RCP firmware's own level), 3 dBm
+with `tx-power=4`, 7 dBm with `tx-power=8`; still 3 dBm after a radio reset under
+a running agent, which `keepalive` restarts. The level is now the `TX_POWER`
+line of `/userdata/etc/init.d/S70otbr` instead of a constant compiled into a
+binary, and it is in place from the first frame instead of a few seconds after
+the start.
+
+**Status LED.** `otbr-led` reads the Thread role from the agent's REST API every
+30 s (5 s while Thread is down) and lights the LED for a child, a router or a
+leader, at the brightness of the LAN LEDs as before. Unlike `otbr-agent` it is
+not run under `keepalive`: only the LED depends on it.
+
+**Upgrading.** `S70otbr stop` also stops an `otbr-monitor` left running by the
+previous release, and `flash_install_rtl8196e.sh` / `flash_remote.sh` no longer
+carry the old binary over as if it were a user addition
+(`USERDATA_RETIRED_PATHS` in `lib/ssh.sh`).
+
+**Tested** on the development gateway with no Thread network formed: stop of a
+running `otbr-monitor` by the new script, start, refused second start, power and
+log level, radio reset under the agent, stop (nothing left running, LED off),
+reboot; the LED script against a simulated
+role for every role and LED mode. Then installed on the border router in service
+with one `S70otbr` restart: leader of the same partition after 0.2 s detached,
+transmit power at 3 dBm from the first reading, STATUS LED on 7 s after the stop,
+all 17 SRP hosts back at 38 s (port 53542 to 53543) and no change during the rest
+of the four-minute watch. The SRP figures above come from that border router.
+**Not tested:** a border router whose SRP clients are mostly sleepy children of
+its own.
+
+### Kernel — `spi-rtl819x` v1.3 counts the wear of the flash
+
+The SPI controller driver now counts what wears the NOR flash: the erase commands
+it sends, per 64 KiB block, and the bytes it programs. Three read-only files in
+`/sys/bus/platform/drivers/realtek-spi/18001200.spi/`, counted from boot:
+`nor_erase_total`, `nor_erases` (one `<block> <erases>` line per block erased) and
+`nor_program_bytes`. Blocks 64 to 255 are `/userdata`. This is what makes the
+flash writes of the border router (previous entry) a measured figure on any
+gateway rather than an estimate. Images regenerated:
+`{lidl, sengled-e39-g8c} × {6.18, 7.3}`. The tests below ran on the lidl images before
+the 4.8.2 version stamp, which changes only the release string.
+
+- **How.** Each flash operation reaches the driver as one SPI message — command
+  byte, 24-bit address, data — so the driver reads the command and the block
+  number off the first bytes of each message on CS0. No upstream source is
+  patched.
+- **No code moved on 6.18.** The new code (520 bytes) is linked in
+  `.text.unlikely`, ahead of the page-aligned main text, where 980 bytes were
+  free: all 14,215 main-text symbols of 6.18.66 keep the address they have in
+  v4.8.1, so the network paths keep their I-cache colours. On 7.3.7 only 232
+  bytes were free and the main text moves as one piece by 4,096 bytes. Static
+  data moves by 64 to 280 bytes on both lines.
+- **Checked against the flash.** With a 3 MiB file deleted between two raw dumps
+  of the partition, the driver counted 48 erases on 48 blocks, and the blocks in
+  which a bit went from 0 to 1 between the dumps were the same 48. Rewriting a
+  285-byte settings file 60 times with OpenThread's write pattern cost 2 erases
+  and 2,479 bytes programmed per rewrite.
+- **Storage gate** (the driver carries all four partitions): boot, `boot+cfg`
+  and `rootfs` md5 unchanged before the flash, after it and after the stress,
+  4 MiB and 3 MiB random files re-read byte-identical from JFFS2.
+- **Throughput.** Paired against the shipped v4.8.1 image, 12 rounds with
+  both images flashed in alternating order: TX −0.23 Mbit/s (95 % interval
+  −1.08 to +0.61), RX +0.11 Mbit/s (−0.14 to +0.36), no retransmission on any
+  of the 24 points. No measurable difference.
+- **7.3.7**, where the main text moves by 4,096 bytes: same storage gate passed;
+  paired against the shipped v4.8.1 7.3 image, TX −0.27 Mbit/s (95 % interval
+  −0.82 to +0.27) and RX −0.57 Mbit/s (−0.94 to −0.21), medians 92.6 against
+  93.1 RX. TX is unchanged; RX loses about half a Mbit/s on this line.
+- **Not tested:** the sengled images are built but have not been run on a board.
+
+---
+
 ## [4.8.1] - 2026-12-03
 
 ### Kernel — Linux 6.18.62 → 6.18.66 on the production line, with a new I-MEM policy

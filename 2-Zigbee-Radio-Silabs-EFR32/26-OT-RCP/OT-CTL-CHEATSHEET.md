@@ -93,12 +93,17 @@ txpower                # read current TX power
 txpower 8              # set to +8 dBm
 ```
 
-> **Default behaviour.** This project does not force a TX power, so we
-> inherit Silicon Labs RAIL defaults. The EFR32MG1B chip can do up to
-> **+19 dBm**, but the actual ceiling is regulatory: FCC ~+19 dBm,
-> ETSI/CE ~+10 dBm. The RAIL platform layer applies the right
-> per-channel cap — read `ot-ctl txpower` to see what you're actually
-> getting.
+> **Default on this gateway (use case 3).** `S70otbr` starts `otbr-agent`
+> with `tx-power=4` in its radio URL, which the EFR32 rounds to its
+> calibrated **+3 dBm** step — the level the
+> [range tests](./range-testing/REPORT.md) settled on. A `txpower` command
+> lasts until the agent next starts; to change the level for good, edit
+> `TX_POWER` in `/userdata/etc/init.d/S70otbr`. Without the parameter the
+> RCP firmware starts at 0 dBm.
+>
+> The EFR32MG1B chip can do up to **+19 dBm**, but the actual ceiling is
+> regulatory: FCC ~+19 dBm, ETSI/CE ~+10 dBm. Read `ot-ctl txpower` to see
+> what you're actually getting.
 
 ---
 
@@ -161,39 +166,62 @@ usually an `omrprefix` or NAT64 issue.
 
 ```sh
 ping fdde:ad00:beef:0:...   # IPv6 ping inside the mesh
-scan                        # 802.15.4 energy scan (busy channels)
-networks                    # passive scan: nearby Thread networks
+scan                        # active scan: nearby 802.15.4 networks (PAN, channel, RSSI)
+scan energy 100             # energy scan, 100 ms per channel: how busy each one is
+log level                   # current log level (2 = warnings, the default)
+log level 4                 # log information too — until the agent restarts
+history neighbor            # timestamped attach/detach events kept in memory
 ```
+
+> **Always give `scan energy` a duration, of 200 ms or less.** Without one the
+> command scans 300 ms per channel, and with this project's OT-RCP firmware a
+> 300 ms energy scan makes the radio stop answering: `otbr-agent` exits with
+> `RadioSpinelNoResponse`, every restart then fails with `Init() … Failure`,
+> and Thread stays down until the EFR32 is reset — hold the front-panel button
+> for five seconds, or run `recover_efr32`. Reproduced on the gateway
+> (use case 3) with OT-RCP 2.4.7.0 and the Thread interface down: 10 to 200 ms
+> per channel complete, 300 ms does not. Not retested with OT-RCP 2.4.8.0.
+>
+> Any scan also takes the radio away from the network's channel while it runs.
+> On a border router in service, read the Wi-Fi channel on your access point
+> rather than scanning from the gateway.
+
+On the gateway (use case 3) the log level, where the log goes and how long it
+is kept are described in
+[Logging and log level](../../3-Main-SoC-Realtek-RTL8196E/34-Userdata/ot-br-posix/README.md#logging-and-log-level).
 
 ---
 
 ## 10. Persistence on this gateway *(use case 3 only)*
 
-Use case 3 has a project-specific quirk that upstream documentation
-cannot tell you:
+`otbr-agent` keeps its settings in `/userdata/thread` (flash), set by
+[`S70otbr`](../../3-Main-SoC-Realtek-RTL8196E/34-Userdata/skeleton/etc/init.d/S70otbr).
+Whatever OpenThread saves — dataset, key sequence, frame counters, child
+table — is on flash as soon as it is written:
 
-- `otbr-agent` runs from `/tmp/thread` (tmpfs, **RAM**). This is
-  deliberate — frame counters update ~480 times/day and would burn
-  through JFFS2 wear-levelling on flash.
-- A background daemon in
-  [`S70otbr`](../../3-Main-SoC-Realtek-RTL8196E/34-Userdata/skeleton/etc/init.d/S70otbr)
-  polls the active dataset every **30 s** (5 s while detached) and
-  copies it to `/userdata/thread` (flash) **only when it changes**.
-- On clean shutdown (`S70otbr stop` or reboot via `init`), a final sync
-  runs.
-- On power loss, only the frame counters are lost — OpenThread recovers
-  by jumping the counter ahead at next boot.
+- A `dataset commit active` survives a reboot or a power cut immediately.
+- A reboot, an `S70otbr restart` and `recover_efr32` resume from the
+  current state, not from an older copy.
+- `ls -l /userdata/thread/` shows when the settings were last written.
+  The directory holds two files: `0_<eui64>.data`, the settings, and
+  `0_<eui64>-tmp.data`, a per-boot scratch file OpenThread resets itself.
 
-**User-visible consequence.** A `dataset commit active` is in effect
-*immediately* (RAM), but only **reflash-survivable after the next sync
-tick** (≤30 s). If you reboot or pull power within that window, the
-dataset reverts to the last flash-synced version. To force a sync,
-`/userdata/etc/init.d/S70otbr stop` (it runs the final-sync trap), then
-`start` again.
+Do not copy an older settings file back over a newer one on a border
+router that has been running in between: the frame counters would go
+backwards.
+
+How much this writes to the flash can be read on the gateway itself: see
+[Flash wear](../../3-Main-SoC-Realtek-RTL8196E/34-Userdata/ot-br-posix/README.md#flash-wear).
+
+Releases up to v4.8.1 ran `otbr-agent` from `/tmp/thread` (RAM) and
+copied the settings to flash only when the dataset changed. There, a
+reboot or an `S70otbr restart` resumed from the frame counters and child
+table of the last dataset change.
 
 `/userdata/thread/` is part of `SAVE_FILES` in `flash_install_rtl8196e.sh`
 and `3-Main-SoC-Realtek-RTL8196E/flash_remote.sh`, so the dataset
-survives userdata reflashes.
+survives a userdata reflash done with either script. A direct
+`flash_userdata.sh` from the bootloader preserves nothing and erases it.
 
 In use case 2 (OTBR on host) the dataset lives in the `otbr_data`
 Docker volume — same idea, different storage; `docker volume rm` will

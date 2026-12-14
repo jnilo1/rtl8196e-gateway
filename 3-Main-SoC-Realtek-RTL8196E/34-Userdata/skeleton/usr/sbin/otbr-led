@@ -1,0 +1,51 @@
+#!/bin/sh
+# otbr-led — status LED of the Thread border router.
+#
+# Lights the STATUS LED while this gateway has a Thread role (child, router or
+# leader) and turns it off otherwise. Started in the background by S70otbr,
+# which stops it with SIGTERM. It is not supervised: nothing here can fail in
+# a way a restart would repair, and the LED is all that depends on it.
+#
+# The role is read from otbr-agent's REST API on the loopback, with a timeout:
+# while the agent is starting, stopped or busy the request fails and the LED
+# stays off. The brightness follows the LAN LEDs (led_mode: bright, dim, off)
+# and is written only when the role appears or disappears, so a led_mode change
+# shows on the STATUS LED at the next such change.
+#
+# This script replaces the otbr-monitor daemon. The rest of what that daemon
+# did is gone: the log level and the transmit power are otbr-agent parameters
+# (see S70otbr), and OpenThread keeps its own settings and SRP port on flash.
+
+STATE_URL="http://127.0.0.1:8081/node/state"
+LED="/sys/class/leds/status/brightness"
+LED_MODE="/sys/class/net/eth0/led_mode"
+POLL_UP=30      # seconds between two reads once Thread is up
+POLL_DOWN=5     # seconds between two reads while it is down
+
+nap=""
+trap '[ -n "$nap" ] && kill "$nap" 2>/dev/null; echo 0 > "$LED"; exit 0' TERM INT
+
+on_brightness() {
+    case "$(cat "$LED_MODE" 2>/dev/null)" in
+        off*) echo 0 ;;
+        dim*) echo 60 ;;
+        *)    echo 255 ;;
+    esac
+}
+
+last=""
+while :; do
+    case "$(wget -q -T 3 -O - "$STATE_URL" 2>/dev/null)" in
+        *child*|*router*|*leader*) up=1 ;;
+        *) up=0 ;;
+    esac
+    if [ "$up" != "$last" ]; then
+        if [ "$up" = 1 ]; then on_brightness > "$LED"; else echo 0 > "$LED"; fi
+        last="$up"
+    fi
+    # Sleep in the background and wait for it: a SIGTERM then runs the trap at
+    # once instead of after the sleep.
+    if [ "$up" = 1 ]; then sleep "$POLL_UP" & else sleep "$POLL_DOWN" & fi
+    nap=$!
+    wait "$nap"
+done

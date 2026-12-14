@@ -331,6 +331,12 @@ old v3.1.x/v3.2.x OT-RCP installation at 460800 baud were fixed in v3.3.0 by
 enabling UART hardware flow control in `otbr-agent`. Upgrade the Linux firmware
 before treating that historical failure as a damaged radio.
 
+On a Thread border router, one known trigger is `ot-ctl scan energy` run with
+its default 300 ms duration: the radio stops answering and `otbr-agent` loops on
+`Init() … Failure` until the EFR32 is reset with one of the steps above. See the
+[`ot-ctl` cheat sheet](../2-Zigbee-Radio-Silabs-EFR32/26-OT-RCP/OT-CTL-CHEATSHEET.md#9-diagnostics)
+for the durations that work.
+
 The recovery architecture and limits are documented in the
 [EFR32 bootloader recovery post-mortem](../2-Zigbee-Radio-Silabs-EFR32/POST-MORTEM-bootloader-recovery.md).
 

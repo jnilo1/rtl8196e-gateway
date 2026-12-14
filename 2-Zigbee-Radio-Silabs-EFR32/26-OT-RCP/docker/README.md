@@ -380,8 +380,9 @@ Same as use case 2: **Settings → Devices & Services → Thread → Configure**
 - **Lower latency** — OTBR talks directly to the EFR32 via UART, no TCP bridge
 - **Simpler** — no OTBR Docker container to manage, no `network_mode: host` issues
 - **Self-contained** — gateway works even without the host running (Thread mesh stays up)
-- **Flash wear protection** — settings run from tmpfs, synced to flash only when
-  the Thread dataset changes (see `S70otbr` init script)
+- **Persistent settings** — `otbr-agent` writes its settings straight to the
+  gateway's flash, so a reboot resumes from the current Thread state (see the
+  `S70otbr` init script)
 
 ---
 

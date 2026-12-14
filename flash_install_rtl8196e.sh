@@ -513,6 +513,10 @@ if [ -n "$LINUX_RUNNING" ]; then
         fi
         rm -f "$SAVE_TAR"
 
+        # A gateway still running otbr-agent from tmpfs holds newer Thread
+        # settings in RAM than the flash copy saved above.
+        save_live_thread_settings "$SKEL_WORK" "$FI_SSH_TARGET" "${FI_SSH_OPTS[@]}"
+
         # Also carry any user-added paths under /userdata (custom programs,
         # scripts, whole new directories) — anything not shipped in the skeleton
         # and not already re-injected above — into the new image.

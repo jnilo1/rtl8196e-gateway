@@ -208,16 +208,124 @@ ot-ctl
 > srp server      # SRP server status
 ```
 
+### Logging and log level
+
+`otbr-agent` logs through syslog into `/var/log/messages`, next to the kernel
+and the other services:
+
+```
+Dec  4 09:01:53 rtl8196e-gw user.info otbr-agent[191]: 00:16:04.666 [I] P-Daemon------: Session socket is ready
+```
+
+The letter in brackets is the level of the message. By default the gateway
+keeps **warnings and critical messages only** (level 2), so a healthy border
+router logs almost nothing — and an event that OpenThread reports as a note or
+as information, such as a device attaching or leaving, leaves no trace.
+
+| Level | Letter | Shows |
+| --- | --- | --- |
+| 1 | `[C]` | critical only |
+| 2 | `[W]` | + warnings — **the default** |
+| 3 | `[N]` | + notes (role and state changes) |
+| 4 | `[I]` | + information (every IPv6 message the mesh forwards, SRP registrations, routing decisions) |
+| 5 | `[D]` | accepted, but adds only the echo of `ot-ctl` commands: the OpenThread core is built with information as its most verbose level |
+
+Read and change the level on the running agent:
+
+```bash
+ot-ctl log level        # print the current level
+ot-ctl log level 4      # raise it to information
+ot-ctl log level 2      # back to the default
+```
+
+The setting applies to OpenThread and to `otbr-agent`'s own messages alike, and
+takes effect immediately. Three things to know before relying on it:
+
+- **It does not persist.** The level returns to 2 every time `otbr-agent`
+  starts: at boot, after `S70otbr restart`, and when the supervisor restarts the
+  agent after a fault (`keepalive: otbr-agent: exited (code N), restarting` in
+  the log). Set it again afterwards. There is no persistent setting.
+- **The log is small and lives in RAM.** `/var/log/messages` is a ring of
+  6 files of 64 KB, lost at reboot. At level 2 that covers about two weeks; at
+  level 4 a busy network fills it much faster, so the oldest lines of an
+  incident are overwritten first. Copy the files off the gateway soon after the
+  event you are chasing:
+
+  ```bash
+  scp -O 'root@<gateway-ip>:/var/log/messages*' .
+  ```
+
+  `messages` is the current file, `messages.0` the most recent rotated one.
+- **Lower it again when you are done**, so that the warnings that matter are
+  not rotated out by routine traffic.
+
+To see what happened *after the fact* without having raised the level,
+`ot-ctl history` lists the timestamped records OpenThread keeps in memory
+whatever the log level: `ot-ctl history neighbor`, `router`, `netinfo`,
+`prefix`, `route` and others.
+
 ### Thread dataset persistence
 
-To protect the JFFS2 flash from wear (otbr-agent writes frame counters every
-~1000 frames), `S70otbr` runs otbr-agent with `--data-path /tmp/thread` (tmpfs).
-Settings are restored from `/userdata/thread/` at boot and synced back to flash
-once per day + on clean shutdown.
+`S70otbr` runs otbr-agent with `--data-path /userdata/thread`, on the JFFS2
+flash partition. Everything OpenThread saves is therefore persistent the moment
+it is written: the dataset, the key sequence, the frame counters, the child
+table, the SRP server port and the border-router prefixes. A reboot, an
+`S70otbr restart` and `recover_efr32` all resume from the current state.
 
 On restart, `otbr-agent` automatically re-attaches to the saved network (`--auto-attach=1` default).
 
-Note: reflashing userdata erases the Thread dataset — devices will need to be re-commissioned.
+Up to v4.8.1 the agent ran from `/tmp/thread` (RAM) and the settings were copied
+to flash only when the dataset changed, to spare the flash. Every restart then
+resumed from the frame counters and child table of the last dataset change,
+which OpenThread does not expect: it stores its counters 1000 frames ahead and
+trusts the stored value. The wear this avoided is small — one file of a few
+hundred bytes rewritten per update, on a flash rated for 100,000 erase cycles
+per block.
+
+A userdata reflash done with `flash_install_rtl8196e.sh` or `flash_remote.sh`
+carries `/userdata/thread/` over, so the Thread network survives. Run against a
+gateway still on v4.8.1 or older, both scripts take the newer RAM copy instead.
+A direct `flash_userdata.sh` from the bootloader preserves nothing: the dataset
+is erased and devices need to be re-commissioned.
+
+See also the
+[`ot-ctl` cheat sheet](../../../2-Zigbee-Radio-Silabs-EFR32/26-OT-RCP/OT-CTL-CHEATSHEET.md#10-persistence-on-this-gateway-use-case-3-only).
+
+### Flash wear
+
+**Keeping the Thread settings on flash does not wear it out in practice.** On a
+border router in service (four routers, a few sleepy children, 17 SRP hosts), the
+whole gateway wrote 42 KB a day over ten days. At one erase per 64 KiB written, that
+is about 1.2 erases per block and per year, for a flash specified for at least
+100,000. Even if every erase fell on the same block, it would last more than 400
+years.
+
+The rest of this section explains the figures and how to read them on your own
+gateway.
+
+What wears a NOR flash is erasing, and the GD25Q127C is specified for a minimum
+of 100,000 program/erase cycles per 64 KiB block. OpenThread rewrites its whole
+settings file at each update. Measured on the development gateway with a
+285-byte, 8-record file — the size found on a border router in service —
+one update writes 2,152 bytes of JFFS2 nodes, so a block is used up, and later
+erased, about every 30 updates. JFFS2 takes the next free block each time, so
+the erases rotate over the free space of the partition.
+
+The kernel counts the erases, from boot (SPI driver 1.3 or later):
+
+```sh
+cd /sys/bus/platform/drivers/realtek-spi/18001200.spi
+cat nor_erase_total      # erase commands sent to the flash
+cat nor_erases           # "<64 KiB block> <erases>", one line per block erased
+cat nor_program_bytes    # bytes programmed
+cat /proc/uptime         # seconds the counters cover
+```
+
+Blocks 64 to 255 are `/userdata`. The busiest block's count, divided by the
+uptime, against 100,000 gives the life of the flash at the current rate.
+`ls -i /userdata/thread/` is a second, persistent counter: on `/userdata` each
+new file takes the next inode number and every settings update creates one, so
+the difference between two readings is the number of files created in between.
 
 ## Home Assistant Integration
 

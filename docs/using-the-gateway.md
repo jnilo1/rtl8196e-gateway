@@ -237,6 +237,11 @@ cat /var/log/messages 2>/dev/null
 ls -l /userdata/panic /userdata/netwatch 2>/dev/null
 ```
 
+`/var/log/messages` lives in RAM and is lost at reboot: copy it before
+restarting a gateway you want to investigate. On a Thread border router,
+`otbr-agent` logs warnings only by default; to see more, read
+[Logging and log level](../3-Main-SoC-Realtek-RTL8196E/34-Userdata/ot-br-posix/README.md#logging-and-log-level).
+
 The hardware watchdog is enabled, while `netwatch` — which can reboot a gateway
 whose network path is dead — is deliberately disabled by default. Enable it
 only after reading the

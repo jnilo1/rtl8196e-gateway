@@ -9,6 +9,8 @@
  * - per-transfer clock divisor selection from speed_hz
  * - CS parked ALL_HIGH in every unexpected case
  * - devm-ordered teardown and shutdown quiesce the hardware safely
+ * - wear statistics of the SPI NOR on CS0 (erases per 64 KiB block, bytes
+ *   programmed) in sysfs
  *
  * This controller is the only path to the SPI NOR holding all four
  * flash partitions — see AUDIT.md/DESIGN.md next to this file for the
@@ -29,7 +31,7 @@
 #include <linux/unaligned.h>
 
 #define DRIVER_NAME "realtek-spi"
-#define DRV_VERSION "1.2"
+#define DRV_VERSION "1.3"
 
 /* Registers */
 #define RTK_SPI_CONFIG_OFFSET 0x00
@@ -49,6 +51,18 @@
 #define RTK_SPI_DATA_LENGTH_SHIFT 28 /* 2 bits: (len-1) */
 #define RTK_SPI_READY BIT(27)
 
+/*
+ * SPI NOR commands the wear statistics recognise. The flash on CS0 is 16 MiB:
+ * a command byte followed by a 24-bit address, whose top byte is the 64 KiB
+ * block number.
+ */
+#define RTK_NOR_CMD_PP 0x02 /* page program */
+#define RTK_NOR_CMD_BE_4K 0x20 /* erase 4 KiB */
+#define RTK_NOR_CMD_BE_32K 0x52 /* erase 32 KiB */
+#define RTK_NOR_CMD_SE 0xd8 /* erase 64 KiB */
+#define RTK_NOR_HDR_LEN 4 /* command + 24-bit address */
+#define RTK_NOR_BLOCKS 256 /* 64 KiB blocks in a 24-bit address space */
+
 /* Available divisors: parent_clk / {2,4,6,8,10,12,14,16} */
 static const u32 realtek_spi_clk_div_table[] = { 2, 4, 6, 8, 10, 12, 14, 16 };
 
@@ -59,6 +73,12 @@ struct realtek_spi_data {
 	struct clk *clk; /* optional */
 	u32 parent_rate; /* Hz */
 	bool quiesced;
+	/* Wear statistics since boot. New fields go below this line: the
+	 * fields above keep their offsets, hence the code that uses them.
+	 */
+	u32 nor_erases[RTK_NOR_BLOCKS]; /* erase commands per 64 KiB block */
+	u32 nor_erase_total;
+	u64 nor_program_bytes;
 };
 
 static void realtek_spi_quiesce(void *data);
@@ -255,9 +275,12 @@ static int rtk_write(struct realtek_spi_data *rsd, const u8 *buf, unsigned len)
 	return 0;
 }
 
-static int realtek_spi_transfer_one(struct spi_controller *master,
-				    struct spi_device *spi,
-				    struct spi_transfer *xfer)
+/* noinline: called by the accounting wrapper below, and must stay the
+ * standalone function it was when the SPI core called it directly.
+ */
+static noinline int realtek_spi_transfer_one(struct spi_controller *master,
+					     struct spi_device *spi,
+					     struct spi_transfer *xfer)
 {
 	struct realtek_spi_data *rsd = spi_controller_get_devdata(master);
 	u32 hz = xfer->speed_hz ? xfer->speed_hz :
@@ -293,6 +316,123 @@ static int realtek_spi_transfer_one(struct spi_controller *master,
 
 	return 0;
 }
+
+/*
+ * Wear statistics of the SPI NOR.
+ *
+ * The SPI NOR layer has no native path on this controller, so each flash
+ * operation reaches us as one message of plain transfers: command byte,
+ * address, then data. Looking at a message when its first transfer comes in
+ * is enough to count what wears the flash: erase commands, per 64 KiB block,
+ * and the data bytes of page programs. The counts start at zero at boot.
+ *
+ * Everything here goes to .text.unlikely, for placement and not because it
+ * runs rarely (the wrapper runs on every transfer). That text is linked ahead
+ * of the page-aligned main text, in a region with spare room, so this code
+ * moves no other function: the network hot paths, linked after this driver,
+ * keep the I-cache colours they were benchmarked with. The section is named
+ * explicitly instead of using __cold, because GCC extends __cold to the
+ * functions a cold function is the only caller of, and would move
+ * realtek_spi_transfer_one() out of the main text. See DESIGN.md §7 before
+ * adding code to this file.
+ */
+#define __rtk_stats_text __section(".text.unlikely.rtk_nor_stats")
+
+static void __rtk_stats_text rtk_nor_account(struct realtek_spi_data *rsd,
+					     struct spi_message *msg)
+{
+	struct spi_transfer *t;
+	u8 hdr[RTK_NOR_HDR_LEN];
+	unsigned int n = 0, data = 0;
+
+	list_for_each_entry(t, &msg->transfers, transfer_list) {
+		const u8 *p = t->tx_buf;
+		unsigned int len = t->len;
+
+		if (!p)
+			return; /* a read phase: neither an erase nor a program */
+		for (; len && n < RTK_NOR_HDR_LEN; len--)
+			hdr[n++] = *p++;
+		data += len;
+	}
+	if (n < RTK_NOR_HDR_LEN)
+		return;
+
+	switch (hdr[0]) {
+	case RTK_NOR_CMD_SE:
+	case RTK_NOR_CMD_BE_32K:
+	case RTK_NOR_CMD_BE_4K:
+		/* A partial erase counts as one erase of its 64 KiB block:
+		 * an over-estimate, never an under-estimate.
+		 */
+		rsd->nor_erases[hdr[1]]++;
+		rsd->nor_erase_total++;
+		break;
+	case RTK_NOR_CMD_PP:
+		rsd->nor_program_bytes += data;
+		break;
+	}
+}
+
+static int __rtk_stats_text
+realtek_spi_transfer_one_acct(struct spi_controller *master,
+			      struct spi_device *spi, struct spi_transfer *xfer)
+{
+	struct spi_message *msg = master->cur_msg;
+
+	if (msg && list_is_first(&xfer->transfer_list, &msg->transfers) &&
+	    !spi_get_chipselect(spi, 0))
+		rtk_nor_account(spi_controller_get_devdata(master), msg);
+
+	return realtek_spi_transfer_one(master, spi, xfer);
+}
+
+static ssize_t __rtk_stats_text
+nor_erase_total_show(struct device *dev, struct device_attribute *attr,
+		     char *buf)
+{
+	struct realtek_spi_data *rsd = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", rsd->nor_erase_total);
+}
+static DEVICE_ATTR_RO(nor_erase_total);
+
+static ssize_t __rtk_stats_text
+nor_program_bytes_show(struct device *dev, struct device_attribute *attr,
+		       char *buf)
+{
+	struct realtek_spi_data *rsd = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%llu\n", rsd->nor_program_bytes);
+}
+static DEVICE_ATTR_RO(nor_program_bytes);
+
+/* One "<block> <erases>" line per 64 KiB block erased since boot. A table in
+ * one file is not the sysfs norm; 256 files would be worse. The worst case,
+ * 256 lines of 15 characters, fits the page.
+ */
+static ssize_t __rtk_stats_text
+nor_erases_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct realtek_spi_data *rsd = dev_get_drvdata(dev);
+	ssize_t len = 0;
+	int i;
+
+	for (i = 0; i < RTK_NOR_BLOCKS; i++)
+		if (rsd->nor_erases[i])
+			len += sysfs_emit_at(buf, len, "%d %u\n", i,
+					     rsd->nor_erases[i]);
+	return len;
+}
+static DEVICE_ATTR_RO(nor_erases);
+
+static struct attribute *realtek_spi_attrs[] = {
+	&dev_attr_nor_erase_total.attr,
+	&dev_attr_nor_program_bytes.attr,
+	&dev_attr_nor_erases.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(realtek_spi);
 
 static int realtek_spi_probe(struct platform_device *pdev)
 {
@@ -333,7 +473,7 @@ static int realtek_spi_probe(struct platform_device *pdev)
 	master->mode_bits = 0;
 	master->flags = SPI_CONTROLLER_HALF_DUPLEX;
 	master->bits_per_word_mask = SPI_BPW_MASK(8);
-	master->transfer_one = realtek_spi_transfer_one;
+	master->transfer_one = realtek_spi_transfer_one_acct;
 	master->set_cs = realtek_spi_set_cs;
 
 	/* ioremapped regs */
@@ -423,6 +563,7 @@ static struct platform_driver realtek_spi_driver = {
 	.driver = {
 		.name = DRIVER_NAME,
 		.of_match_table = realtek_spi_match,
+		.dev_groups = realtek_spi_groups,
 	},
 	.probe    = realtek_spi_probe,
 	.shutdown = realtek_spi_shutdown,

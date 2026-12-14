@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Last updated** | 2026-09-30 |
-| **Driver version** | 1.2 |
+| **Last updated** | 2026-12-04 |
+| **Driver version** | 1.3 |
 | **Maintained kernels** | Linux 6.18 and 7.3, identical source |
 
 Architecture companion to [`AUDIT.md`](AUDIT.md). This driver is the sole
@@ -42,7 +42,10 @@ shift register. The flash runs at `spi-max-frequency = 25 MHz` → divisor 8
 
 ## 3. Transfer model
 
-`transfer_one` (half-duplex, enforced by `SPI_CONTROLLER_HALF_DUPLEX`):
+The SPI core calls `realtek_spi_transfer_one_acct()`, which looks at the
+message for the wear statistics (§7) and then calls `realtek_spi_transfer_one()`
+— the transfer engine, unchanged since v1.2 (half-duplex, enforced by
+`SPI_CONTROLLER_HALF_DUPLEX`):
 
 1. Pick the divisor for this transfer's `speed_hz` (first ÷ giving
    rate ≤ request; the core rejects requests below ÷16) and rewrite
@@ -71,6 +74,13 @@ pipeline (`set_cs` → `transfer_one`). No spinlock, no atomic, nothing to
 get wrong on the UP Lexra. On detach, devres LIFO ordering unregisters the
 controller and drains that queue before the earlier quiesce action parks CS
 and disables the optional clock.
+
+The wear counters (§7) are written only inside that pipeline and read without
+a lock from sysfs. The per-block counters and the erase total are one word
+each. `nor_program_bytes` is 64 bits on a 32-bit CPU: its read is consistent
+here because the kernel is uniprocessor and non-preemptible and the counter is
+never written from interrupt context; on an SMP build a read could see a torn
+value once.
 
 ## 5. Consumers
 
@@ -107,3 +117,84 @@ bypass Linux for partition writes where possible.
 6. **Teardown ordering is storage integrity.** The controller unregister
    action must run before CS is parked or the clock is disabled. Keep the
    quiesce devm action registered before `devm_spi_register_controller()`.
+7. **The statistics code moves no other code.** It stays in
+   `.text.unlikely.rtk_nor_stats`, new fields go at the end of
+   `struct realtek_spi_data`, and `realtek_spi_transfer_one()` stays
+   `noinline`. Check it after any change to this file (§7, "Placement").
+
+## 7. Wear statistics (v1.3)
+
+What wears a NOR flash is erasing: the GD25Q127C is specified for a minimum of
+100,000 program/erase cycles per block. The driver counts the erase commands it
+sends, per 64 KiB block, and the bytes it programs, so that the wear of a
+running gateway is a measured figure.
+
+### What is counted
+
+The SPI NOR layer has no native path on this controller: each flash operation
+arrives as one SPI message of plain transfers — the command byte, the address,
+then the data. When the first transfer of a message on CS0 comes in,
+`rtk_nor_account()` walks the message once, collects its first four transmitted
+bytes (command and 24-bit address) and adds up the transmitted bytes that
+follow:
+
+| Command | Effect |
+|---|---|
+| `0xD8` (64 KiB erase), `0x52` (32 KiB), `0x20` (4 KiB) | +1 for the 64 KiB block the address falls in, +1 on the total |
+| `0x02` (page program) | data bytes added to the bytes programmed |
+| anything else, and any message with a receive phase | nothing |
+
+A 4 KiB or 32 KiB erase counts as an erase of its whole 64 KiB block: an
+over-estimate, never an under-estimate. This build erases in 64 KiB units only
+(`CONFIG_MTD_SPI_NOR_USE_4K_SECTORS` is off). The top address byte is the block
+number, 0 to 255, which is exactly a 16 MiB flash; four-byte-address commands
+are not counted. A message is counted when it starts, so a transfer that then
+fails is still counted.
+
+### Reading them
+
+Three read-only files in `/sys/bus/platform/drivers/realtek-spi/18001200.spi/`,
+all counted from boot:
+
+| File | Contents |
+|---|---|
+| `nor_erase_total` | erase commands sent |
+| `nor_erases` | one `<block> <erases>` line per block erased at least once |
+| `nor_program_bytes` | data bytes programmed |
+
+Blocks are numbered over the whole chip. The JFFS2 partition starts at
+`/sys/class/mtd/mtd3/offset` (4 MiB), so its blocks are 64 to 255. The counters
+are not persistent: divide by the uptime to get a rate. Bytes programmed
+include the 12-byte header JFFS2 rewrites in place to mark a node obsolete,
+which consumes no space.
+
+### Placement
+
+This driver is linked ahead of `drivers/net` and `net/`. Any byte added to its
+main text moves every network function after it, and on this CPU the address
+of hot code modulo 8 KiB (its I-cache colour) is worth several Mbit/s — see
+`scripts/imem/README.md`. The statistics are therefore built so that no
+existing function moves:
+
+- every new function is in `.text.unlikely.rtk_nor_stats`. The kernel links
+  `.text.unlikely` before the page-aligned start of the main text, and that
+  region has spare room up to the page boundary;
+- the section is named explicitly. With `__cold`, GCC also treats as cold a
+  function whose only caller is cold: it moved `realtek_spi_transfer_one()` and
+  `rtk_wait_ready()` out of the main text, which shifted the whole kernel by one
+  page;
+- `realtek_spi_transfer_one()` is `noinline`, so it stays the function it was
+  when the SPI core called it directly; the probe only stores a different
+  address in `transfer_one`, so its size does not change either;
+- the new fields are at the end of `struct realtek_spi_data`.
+
+The check is a comparison of `System.map` before and after: every symbol
+between `__hot_text_start` and `_etext` must keep its address.
+
+| Line | Room before the change | New code | Result |
+|---|---|---|---|
+| 6.18.66 | 980 bytes | 520 bytes | all 14,215 main-text symbols at the same address |
+| 7.3.7 | 232 bytes | 520 bytes | the region crosses a page: all 14,549 main-text symbols move together by 4,096 bytes |
+
+Static data is not neutral: the attribute structures and their strings move
+about 1,800 data symbols that follow them by 64 to 280 bytes on both lines.

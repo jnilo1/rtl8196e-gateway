@@ -6,12 +6,12 @@
 
 | Current state | Authoritative value |
 |---|---|
-| **Current implementation** | `spi-rtl819x` v1.2 |
+| **Current implementation** | `spi-rtl819x` v1.3 |
 | **Audited code** | driver 1.2 (`DRV_VERSION` in `spi-rtl819x.c`) |
 | **Last audit pass** | 2026-07-30 — A2, independent static security/performance audit |
 | **Last fully audited baseline** | v1.2 |
-| **Post-baseline changes** | none |
-| **Validation state** | full builds and `W=1` passed; target smoke passed (V1); the full storage gate was passed by v1.1 (A1); v1.2's storage gate was not run as a separate gate; the driver has shipped since v4.0.0 |
+| **Post-baseline changes** | v1.3 adds the NOR wear statistics (`DESIGN.md` §7): an accounting wrapper in front of the unchanged transfer engine and three read-only sysfs files. Not covered by an independent audit pass |
+| **Validation state** | v1.3 (W1, 2026-12-04): full builds and `W=1` on both lines, `checkpatch --strict` clean, storage gate passed on the bench gateway, counters checked against raw flash dumps, paired throughput bench against the shipped v4.8.1 image — see the ledger. Earlier: target smoke for v1.2 (V1); full storage gate for v1.1 (A1) |
 | **Maintained kernels** | Linux 6.18 and 7.3, identical source |
 | **Current finding registry** | §4 |
 | **Scope** | driver, SPI-core contracts, Kconfig/Makefile, DT controller/NOR consumer and storage integrity |
@@ -25,6 +25,51 @@
 | A2 | 2026-07-30 | v1.1 → v1.2 | SPI-006/009 fixed (SPI-S05/S06); effective speed reporting added (SPI-P01, partial); SPI-010 deferred | static/core review and build |
 | V1 | 2026-07-30 | v1.2 | no code change; boot, stable MTD hashes and small JFFS2 readback confirmed | target smoke |
 | P1 | 2026-07-30 | v1.2 | v1.2 ported unchanged to the second kernel line (then 7.1) | full image and targeted `W=1` object builds |
+| W1 | 2026-12-04 | v1.2 → v1.3 | NOR wear statistics added; no finding raised or closed, not an audit pass | builds, storage gate, counter cross-check and paired bench — detailed below |
+
+### W1 validation (2026-12-04, bench gateway, lidl, 6.18.66 unless stated)
+
+- **Builds.** lidl images of both lines, no warning; targeted `W=1` object
+  build clean on both; `checkpatch.pl --strict` on the diff: 0 errors, 0
+  warnings, 0 checks.
+- **No code moved (6.18).** `System.map` against the v4.8.1 build: all 14,215
+  symbols between `__hot_text_start` and `_etext` at the same address, `_etext`
+  unchanged; the 520 bytes of new code sit in `.text.unlikely`, which had 980
+  bytes of room. On 7.3.7 that region had 232 bytes, so the main text moves as
+  one piece by 4,096 bytes. About 1,800 data symbols move by 64 to 280 bytes on
+  both lines.
+- **Storage gate.** Boot from the squashfs rootfs through v1.3; md5 of
+  `boot+cfg` and `rootfs` identical before the flash, after it and after the
+  stress; a 4 MiB then a 3 MiB random file written to JFFS2, page cache
+  dropped, re-read byte-identical.
+- **Counters against a known load.** 60 rewrites of a 285-byte settings file
+  with OpenThread's write pattern: 2 erases and 148,712 bytes programmed, i.e.
+  2,479 bytes per rewrite (2,152 bytes of new JFFS2 nodes plus 27 obsolete
+  marks of 12 bytes). A 4 MiB file written then deleted: 64 erases, 4,282,934
+  bytes programmed. The per-block table summed to the total at every reading;
+  no block outside the JFFS2 partition was counted.
+- **Counters against the flash itself.** The partition was dumped raw with a
+  3 MiB file on it, the file deleted, and the partition dumped again: 48 erases
+  counted on 48 blocks, and the blocks in which a bit went from 0 to 1 between
+  the dumps were the same 48, with none missing either way.
+- **Throughput.** Paired against the shipped v4.8.1 image with
+  `scripts/imem/confirm_candidates.sh`: 12 rounds, each flashing both images
+  in an order reversed from one round to the next, 3 × 20 s of iperf3 each way
+  per point. Candidate minus v4.8.1: TX −0.23 Mbit/s (95 % interval −1.08 to
+  +0.61), RX +0.11 Mbit/s (−0.14 to +0.36); medians 83.35 against 83.55 TX and
+  93.6 against 93.6 RX; no retransmission and no hard error counter on any of
+  the 24 points. No measurable difference. The script prints `REJECTED`: its
+  rule is the I-MEM one, which asks a candidate to prove a gain of 0.7 Mbit/s,
+  and this change claims none.
+- **7.3.7.** The lidl image boots through v1.3 without a kernel warning; a
+  4 MiB random file re-read byte-identical from JFFS2, 63 erases counted, all
+  inside the JFFS2 partition, `boot+cfg` and `rootfs` md5 unchanged. Same paired
+  bench against the shipped v4.8.1 7.3 image: TX −0.27 Mbit/s (95 % interval
+  −0.82 to +0.27), RX −0.57 Mbit/s (−0.94 to −0.21); medians 85.55 against 85.6
+  TX and 92.6 against 93.1 RX; no retransmission, no hard error counter. TX is
+  unchanged; RX loses about half a Mbit/s, a difference the interval separates
+  from zero. This is the line whose main text moves by 4,096 bytes.
+- **Not done.** No sengled build, no unbind test.
 
 The driver is adapted from Weijie Gao's out-of-tree RTL819x SPI driver
 (`MODULE_AUTHOR` preserved). Its register semantics (READY written alongside
@@ -206,3 +251,7 @@ backup byte-compare) on v1.2 was not run as a separate gate; the driver has
 shipped since v4.0.0. The latest recorded on-target evidence is the A1 storage
 gate (v1.1) and the V1 smoke test (v1.2). Neither exercises unbind, the path
 SPI-006 changed.
+
+v1.3 leaves the transfer engine as it was and adds the wear statistics in front
+of it. That change passed the storage gate and the W1 checks above; it has not
+been through an independent audit pass.

@@ -1,18 +1,26 @@
 #!/bin/sh
 # S70otbr — Start OpenThread Border Router agent
 #
+# Starts otbr-agent under the keepalive supervisor and the otbr-led script,
+# which drives the STATUS LED from the Thread role.
+#
 # Requires:
 #   - Kernel with IPv6 + CONFIG_FILE_LOCKING
 #   - EFR32 flashed with OT-RCP firmware
 #   - otbr-agent binary in /userdata/usr/bin/
 #
 # Storage:
-#   otbr-agent runs from tmpfs (/tmp/thread) to protect JFFS2 from flash
-#   wear (frame counters update ~480 times/day). A background daemon polls
-#   the active dataset every 30s and syncs to flash (/userdata/thread) only
-#   when the dataset changes. On clean shutdown (SIGTERM), a final sync runs.
-#   On power loss, only frame counters are lost — OpenThread recovers by
-#   jumping ahead on next boot.
+#   otbr-agent keeps its settings in /userdata/thread (JFFS2), so every write
+#   OpenThread makes is persistent: dataset, key sequence, frame counters,
+#   child table, SRP server port, border-router prefixes. OpenThread is built
+#   on that assumption — it stores its frame counters 1000 ahead and trusts
+#   them at the next start — so the settings must never be restored from an
+#   older copy. Each update rewrites one small file (a few hundred bytes)
+#   through a swap file and a rename; the flash is rated for 100,000 erase
+#   cycles per block, which this traffic does not approach.
+#   The directory holds two files per radio: <n>_<eui64>.data, the settings,
+#   and <n>_<eui64>-tmp.data, OpenThread's per-boot scratch store (RCP
+#   recovery metrics), which it wipes itself when the boot time has changed.
 
 OTBR_BIN="/userdata/usr/bin/otbr-agent"
 
@@ -62,7 +70,14 @@ if [ -f /userdata/etc/radio.conf ]; then
         sw)   FC_PARAM="&uart-sw-flow-control=true" ;;
     esac
 fi
-RCP_URL="spinel+hdlc+uart:///dev/ttyS1?uart-baudrate=${FW_BAUD}${FC_PARAM}"
+
+# Transmit power asked of the radio, in dBm. The EFR32 rounds 4 down to its
+# calibrated +3 dBm step, the level the range tests settled on; without the
+# parameter the RCP firmware starts at 0 dBm. otbr-agent applies tx-power when
+# it initialises the radio, so it holds across an agent restart and an RCP
+# reset. `ot-ctl txpower` changes it until the next agent start.
+TX_POWER=4
+RCP_URL="spinel+hdlc+uart:///dev/ttyS1?uart-baudrate=${FW_BAUD}${FC_PARAM}&tx-power=${TX_POWER}"
 
 # Network interfaces
 THREAD_IF="wpan0"
@@ -72,21 +87,19 @@ BACKBONE_IF="eth0"
 REST_LISTEN="::0"
 REST_PORT="8081"
 
-# Storage paths
-FLASH_DIR="/userdata/thread"
-RAM_DIR="/tmp/thread"
+# Storage paths. DATA_DIR is where otbr-agent reads and writes its settings.
+# OLD_RAM_DIR is where releases up to v4.8.1 ran it from; see start below.
+DATA_DIR="/userdata/thread"
+OLD_RAM_DIR="/tmp/thread"
 
-# Supervision (issue #109): otbr-agent and the housekeeping monitor are each
-# run under `keepalive` via the shared sup_start/sup_stop helpers, so OTBR
-# self-heals from an agent crash / RCP fault. otbr-monitor is a C daemon rather
-# than a busybox-ash loop — originally to dodge the #109 faults, which have
-# since been root-caused to our own TLB flush and fixed; it stays C because a
-# housekeeping loop that forks nothing is simply cheaper here. sup_stop
-# kills the supervisor before the child (killing a child alone would only
-# trigger a restart).
+# Supervision (issue #109): otbr-agent runs under `keepalive` via the shared
+# sup_start/sup_stop helpers, so OTBR self-heals from an agent crash / RCP
+# fault. sup_stop kills the supervisor before the child (killing a child alone
+# would only trigger a restart). The status LED script is not supervised: it
+# has nothing to recover from, and if it ever stopped only the LED would be
+# wrong until the next start.
 . "$(dirname "$0")/supervise.func"
-OTBR_MONITOR="/usr/sbin/otbr-monitor"
-SRP_DONE_FLAG="/tmp/otbr-srp-recovery.done"
+OTBR_LED="/usr/sbin/otbr-led"
 
 case "$1" in
 start)
@@ -111,27 +124,31 @@ start)
         exit 0
     fi
 
-    # Idempotent: refuse to stack a second supervised instance on top of one
-    # already running. Without this, a double start would re-run the dataset
-    # restore below and could orphan a live supervisor pair. (sup_start also
-    # guards per-service, but this bails out the whole bring-up early.)
-    if [ -n "$(sup_pids otbr-agent)$(sup_pids otbr-monitor)" ]; then
+    # Idempotent: refuse to start on top of an instance already running.
+    # Without this, a double start would leave two otbr-led scripts writing the
+    # same LED. (sup_start guards otbr-agent on its own, but otbr-led is not
+    # started through it, and this bails out of the whole bring-up early.)
+    if [ -n "$(sup_pids otbr-agent)$(sup_pids otbr-led)" ]; then
         echo "  otbr: already running, skipping start"
         exit 0
     fi
 
-    # Restore settings from flash to tmpfs
-    mkdir -p "$FLASH_DIR" "$RAM_DIR"
-    cp "$FLASH_DIR"/* "$RAM_DIR"/ 2>/dev/null
+    mkdir -p "$DATA_DIR"
+
+    # A gateway updated in place from a release that ran otbr-agent from tmpfs
+    # still holds that run's settings in RAM until it reboots, and they are
+    # newer than the flash copy. Take them over once, then drop the directory:
+    # its presence is how the flash scripts recognise such a gateway.
+    if [ -d "$OLD_RAM_DIR" ]; then
+        cp "$OLD_RAM_DIR"/* "$DATA_DIR"/ 2>/dev/null
+        rm -rf "$OLD_RAM_DIR"
+    fi
 
     # Enable IPv6 forwarding (required for border routing)
     echo 1 > /proc/sys/net/ipv6/conf/all/forwarding
     # Accept Router Advertisements even with forwarding enabled (default drops
     # to 0 when forwarding=1), so the gateway can acquire a GUA via SLAAC
     echo 2 > /proc/sys/net/ipv6/conf/eth0/accept_ra
-
-    # Clear the once-per-boot SRP recovery flag (tmpfs may survive a `restart`).
-    rm -f "$SRP_DONE_FLAG"
 
     # Board-derived BorderAgent identity (mDNS _meshcop._udp vn/mn TXT records).
     # Default to the Lidl reference values so the reference board is unchanged;
@@ -150,8 +167,8 @@ start)
     esac
 
     # Supervise otbr-agent under keepalive: restart on crash / RCP fault.
-    # Post-start tuning (log level, TX power) is owned by otbr-monitor so it
-    # re-applies on every restart, not just the first launch.
+    # Its own arguments set the radio up at every start: -d 4 is also the
+    # OpenThread log level (warning), and RCP_URL carries the transmit power.
     sup_start otbr-agent \
         "$OTBR_BIN" \
         -d 4 \
@@ -161,26 +178,28 @@ start)
         --rest-listen-port "$REST_PORT" \
         --vendor-name "$OTBR_VENDOR" \
         --model-name "$OTBR_MODEL" \
-        --data-path "$RAM_DIR" \
+        --data-path "$DATA_DIR" \
         "$RCP_URL"
 
-    # Supervise the housekeeping monitor (radio tuning, status LED, dataset
-    # sync, one-shot SRP recovery). Its keepalive restart re-applies the radio
-    # tuning, so a monitor restart is transparent.
-    sup_start otbr-monitor "$OTBR_MONITOR"
-    echo "  otbr: border router started (otbr-agent + monitor)"
+    # Status LED script, in the background and detached from this script's
+    # terminal (an SSH session that ran "start" must be able to end).
+    "$OTBR_LED" </dev/null >/dev/null 2>&1 &
+    echo "  otbr: border router started (otbr-agent + status LED)"
     ;;
 
 stop)
-    # Stop each supervisor (and its child) via the shared helper: it kills the
-    # keepalive supervisor first, then re-signals any survivor matched by
-    # command line until dead (SIGKILL last resort) — killing a child alone
-    # would only trigger a restart. otbr-agent and otbr-monitor are stopped
-    # independently, each by its own command-line token.
+    # Stop each service via the shared helper: it kills the keepalive
+    # supervisor first when there is one, then re-signals any survivor matched
+    # by command line until dead (SIGKILL last resort) — killing a supervised
+    # child alone would only trigger a restart. otbr-agent and otbr-led are
+    # stopped independently, each by its own command-line token. otbr-monitor
+    # is the supervised housekeeping daemon of releases up to v4.8.1, which no
+    # longer exists: a gateway updated in place may still have it running.
     sup_stop otbr-agent
+    sup_stop otbr-led
     sup_stop otbr-monitor
 
-    # Reset LED (also done by otbr-monitor on SIGTERM)
+    # Reset LED (also done by otbr-led on SIGTERM)
     echo 0 > /sys/class/leds/status/brightness
     echo "  otbr: stopped"
     ;;

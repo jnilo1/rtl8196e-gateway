@@ -97,7 +97,6 @@ system.map
 3-Main-SoC-Realtek-RTL8196E/34-Userdata/keepalive/src/keepalive
 3-Main-SoC-Realtek-RTL8196E/34-Userdata/linkwatch/src/linkwatch
 3-Main-SoC-Realtek-RTL8196E/34-Userdata/netwatch/src/netwatch
-3-Main-SoC-Realtek-RTL8196E/34-Userdata/otbr-monitor/src/otbr-monitor
 
 # Local diagnostic tooling for bench campaigns (shell/C canaries, samplers).
 # Not release artefacts — see canari/README.md.

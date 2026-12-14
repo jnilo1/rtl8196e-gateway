@@ -4,7 +4,7 @@
 |---|---|
 | **Last updated** | 2026-07-29 |
 | **Driver version** | 1.2 (`leds-gpio-pwm.c`) |
-| **Active release** | v4.8.1 (kernels `6.18.66` and `7.3.7`, `-rtl8196e-v4.8.1`) |
+| **Active release** | v4.8.2 (kernels `6.18.66` and `7.3.7`, `-rtl8196e-v4.8.2`) |
 
 This is the design companion to [`AUDIT.md`](AUDIT.md) (code-level audit of
 `leds-gpio-pwm.c`). It covers the hardware story both drivers share: the
@@ -324,10 +324,9 @@ boot. It never lights the STATUS LED itself — doing so at boot used
 to turn the LED on before any radio service was actually ready, which
 operators rightly reported as confusing.
 
-In Thread mode, the `otbr-monitor` housekeeping loop (started and
-supervised by `S70otbr`) reads `/sys/class/net/eth0/led_mode` and sets
-the STATUS LED to the matching brightness (255/60/0) once otbr-agent
-reaches a ready state; `S70otbr stop` clears it.
+In Thread mode, the `otbr-led` script (started by `S70otbr`) reads `/sys/class/net/eth0/led_mode` and sets the STATUS LED
+to the matching brightness (255/60/0) once the gateway has a Thread
+role; `S70otbr stop` clears it.
 
 In Zigbee mode the in-kernel UART bridge drives the STATUS LED via a
 Linux LED trigger named `uart-bridge-client`. The bridge fires the

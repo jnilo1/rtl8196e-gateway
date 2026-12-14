@@ -4,7 +4,7 @@ All notable changes to the EFR32 firmware and tooling are documented here.
 
 ---
 
-## [Unreleased]
+## [4.8.2] - 2026-12-14
 
 ### Docker — Mosquitto pinned to 2.1.4 (security fix)
 

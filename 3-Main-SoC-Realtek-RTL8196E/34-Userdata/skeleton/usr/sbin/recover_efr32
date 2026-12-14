@@ -63,7 +63,8 @@ case "$MODE" in
     otbr)
         log "Mode: OTBR — stopping otbr-agent before pulse..."
         /userdata/etc/init.d/S70otbr stop >/dev/null 2>&1 || true
-        # S70otbr's stop case waits for clean dataset flush; give it a beat.
+        # Short pause between the stop and the pulse. Nothing to save here:
+        # otbr-agent writes its settings straight to flash as they change.
         sleep 1
         ;;
     *)

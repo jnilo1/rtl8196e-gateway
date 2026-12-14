@@ -219,7 +219,7 @@ Matter Devices                                       Docker Host
 
 This is the **recommended setup** for Thread/Matter since v2.0.
 **Quick start:** see [`docker/README.md` — Use Case 3](docker/README.md#use-case-3-otbr-on-gateway--threadmatter-native-v20).
-**Operating the network:** see [`OT-CTL-CHEATSHEET.md`](./OT-CTL-CHEATSHEET.md) — includes a section on the project-specific tmpfs/flash dataset sync done by `S70otbr`.
+**Operating the network:** see [`OT-CTL-CHEATSHEET.md`](./OT-CTL-CHEATSHEET.md) — includes a section on where this gateway keeps the Thread settings.
 
 ---
 
