@@ -4,6 +4,34 @@ All notable changes to the EFR32 firmware and tooling are documented here.
 
 ---
 
+## [Unreleased]
+
+### Docker — Home Assistant 2026.12.2 (security fix) and matter.js server 1.6.1
+
+The three compose files that run Home Assistant move from `2026.9.2` to `2026.12.2`:
+`24-NCP-UART-HW/docker/docker-compose.yml` and, under `26-OT-RCP/docker/`,
+`docker-compose-otbr-host.yml` and `docker-compose-otbr-gateway.yml`. Home Assistant
+2026.12.2 fixes a
+[critical vulnerability](https://www.home-assistant.io/blog/2026/12/11/critical-security-update-in-home-assistant-2026-12-2/)
+in the JSON library it uses, so updating is recommended. The two OTBR files also move
+the matter.js server from `1.4.0` to `1.6.1`, the version of the Matter client that
+this Home Assistant release ships. Both tags are the digest `stable` resolves to on
+2026-12-14.
+
+Back up the Home Assistant volume, and the Matter one where there is one, before
+updating, with the containers stopped: each program may convert its data when it first
+starts, and putting the old tag back does not undo that.
+
+**Tested** for the OTBR-on-gateway stack only: both images were updated in place from
+the previous pins on a host in service. The Home Assistant configuration and the Matter
+fabric were kept, and the 17 Matter devices were back within a minute of the Matter
+server restart. That host does not restrict the Matter API to loopback as the compose
+files do; `LISTEN_ADDRESS=127.0.0.1` was checked separately, in an isolated 1.6.1
+container. **Not tested:** the OTBR-on-host and the Zigbee2MQTT (`24-`) stacks with the
+new images.
+
+---
+
 ## [4.8.0] - 2026-11-09
 
 ### Docker — the `cpcd-zigbeed` image builds again without silabs.com
