@@ -23,6 +23,6 @@ struct rtl8196e_dt_iface {
 	bool link_poll_ms_set;
 };
 
-int rtl8196e_dt_parse(struct device *dev, struct rtl8196e_dt_iface *iface);
+int rtl8196e_dt_parse(struct device *dev, struct rtl8196e_dt_iface *iface, u32 idx);
 
 #endif /* RTL8196E_DT_H */

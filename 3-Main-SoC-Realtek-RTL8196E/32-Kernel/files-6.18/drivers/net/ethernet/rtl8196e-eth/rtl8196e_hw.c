@@ -521,9 +521,9 @@ static int rtl8196e_set_port_netif(u32 port, u32 netif)
 	return 0;
 }
 
-/* Program the VLAN table entry 0 and set PVIDs for all member ports. */
-int rtl8196e_hw_vlan_setup(struct rtl8196e_hw *hw, u16 vid, u8 fid,
-			   u32 member_ports, u32 untag_ports)
+/* Program VLAN table entry @index (0 clears the table first) and the PVID of @pvid_ports. */
+int rtl8196e_hw_vlan_setup(struct rtl8196e_hw *hw, u32 index, u16 vid, u8 fid,
+			   u32 member_ports, u32 untag_ports, u32 pvid_ports)
 {
 	u32 word0;
 	int ret;
@@ -532,7 +532,7 @@ int rtl8196e_hw_vlan_setup(struct rtl8196e_hw *hw, u16 vid, u8 fid,
 	if (vid == 0 || vid >= 4096)
 		return -EINVAL;
 
-	ret = rtl8196e_vlan_clear_table();
+	ret = index ? 0 : rtl8196e_vlan_clear_table();
 	if (ret) {
 		pr_warn("rtl8196e-eth: VLAN table clear failed (%d)\n", ret);
 		return ret;
@@ -546,12 +546,12 @@ int rtl8196e_hw_vlan_setup(struct rtl8196e_hw *hw, u16 vid, u8 fid,
 	word0 |= (((member_ports >> 6) & 0x7) << 6);
 	word0 |= (member_ports & 0x3f);
 
-	ret = rtl8196e_vlan_write_entry(0, word0);
+	ret = rtl8196e_vlan_write_entry(index, word0);
 	if (ret)
 		return ret;
 
 	for (port = 0; port < 9; port++) {
-		if (!(member_ports & (1 << port)))
+		if (!(pvid_ports & (1 << port)))
 			continue;
 		ret = rtl8196e_set_pvid(port, vid);
 		if (ret)
@@ -562,7 +562,7 @@ int rtl8196e_hw_vlan_setup(struct rtl8196e_hw *hw, u16 vid, u8 fid,
 }
 
 /* Program NETIF table entry 0 with MAC, VLAN, MTU and member ports, then assign ports. */
-int rtl8196e_hw_netif_setup(struct rtl8196e_hw *hw, const u8 *mac, u16 vid,
+int rtl8196e_hw_netif_setup(struct rtl8196e_hw *hw, u32 index, const u8 *mac, u16 vid,
 			    u16 mtu, u32 member_ports)
 {
 	u32 words[4];
@@ -579,7 +579,7 @@ int rtl8196e_hw_netif_setup(struct rtl8196e_hw *hw, const u8 *mac, u16 vid,
 	if (!mac || vid == 0 || vid >= 4096 || mtu < 576)
 		return -EINVAL;
 
-	ret = rtl8196e_netif_clear_table();
+	ret = index ? 0 : rtl8196e_netif_clear_table();
 	if (ret) {
 		pr_warn("rtl8196e-eth: NETIF table clear failed (%d)\n", ret);
 		return ret;
@@ -601,14 +601,14 @@ int rtl8196e_hw_netif_setup(struct rtl8196e_hw *hw, const u8 *mac, u16 vid,
 	words[2] = word2;
 	words[3] = word3;
 
-	ret = rtl8196e_table_write(RTL8196E_TBL_NETIF, 0, words, 4);
+	ret = rtl8196e_table_write(RTL8196E_TBL_NETIF, index, words, 4);
 	if (ret)
 		return ret;
 
 	for (port = 0; port < 9; port++) {
 		if (!(member_ports & (1 << port)))
 			continue;
-		ret = rtl8196e_set_port_netif(port, 0);
+		ret = rtl8196e_set_port_netif(port, index);
 		if (ret)
 			pr_warn("rtl8196e-eth: set port netif failed (port=%u ret=%d)\n", port, ret);
 	}
@@ -790,7 +790,7 @@ void rtl8196e_hw_l2_trap_enable(struct rtl8196e_hw *hw)
 }
 
 /* Add a static toCPU L2 entry for @mac so frames destined to it are forwarded to the CPU. */
-int rtl8196e_hw_l2_add_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, u32 portmask)
+int rtl8196e_hw_l2_add_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, u8 way, u32 portmask)
 {
 	static const u8 fid_hash[] = { 0x00, 0x0f, 0xf0, 0xff };
 	u32 row;
@@ -804,7 +804,7 @@ int rtl8196e_hw_l2_add_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, 
 
 	fid &= 0x3;
 	row = (mac[0] ^ mac[1] ^ mac[2] ^ mac[3] ^ mac[4] ^ mac[5] ^ fid_hash[fid]) & 0xff;
-	index = (row << 2);
+	index = (row << 2) | (way & 0x3);
 
 	word0 = ((u32)mac[1] << 24) | ((u32)mac[2] << 16) | ((u32)mac[3] << 8) | mac[4];
 	member = ((portmask >> 6) & 0x7) << 14;
@@ -823,15 +823,15 @@ int rtl8196e_hw_l2_add_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, 
 }
 
 /* Add a static broadcast L2 entry to flood frames to all @portmask member ports. */
-int rtl8196e_hw_l2_add_bcast_entry(struct rtl8196e_hw *hw, u8 fid, u32 portmask)
+int rtl8196e_hw_l2_add_bcast_entry(struct rtl8196e_hw *hw, u8 fid, u8 way, u32 portmask)
 {
 	static const u8 bcast[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
 
-	return rtl8196e_hw_l2_add_cpu_entry(hw, bcast, fid, portmask);
+	return rtl8196e_hw_l2_add_cpu_entry(hw, bcast, fid, way, portmask);
 }
 
 /* Verify the toCPU L2 entry for @mac is readable and matches the expected content. */
-int rtl8196e_hw_l2_check_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid)
+int rtl8196e_hw_l2_check_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, u8 way)
 {
 	static const u8 fid_hash[] = { 0x00, 0x0f, 0xf0, 0xff };
 	u32 row;
@@ -849,7 +849,7 @@ int rtl8196e_hw_l2_check_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid
 
 	fid &= 0x3;
 	row = (mac[0] ^ mac[1] ^ mac[2] ^ mac[3] ^ mac[4] ^ mac[5] ^ fid_hash[fid]) & 0xff;
-	index = (row << 2);
+	index = (row << 2) | (way & 0x3);
 
 	expected0 = ((u32)mac[1] << 24) | ((u32)mac[2] << 16) | ((u32)mac[3] << 8) | mac[4];
 	expected1 = (mac[0] & 0xff) |

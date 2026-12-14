@@ -37,27 +37,25 @@ static void rtl8196e_dt_defaults(struct rtl8196e_dt_iface *iface)
 	iface->link_poll_ms_set = false;
 }
 
-/* Find the interface@0 child node under @np, first by reg=<0>, then by node name. */
-static struct device_node *rtl8196e_dt_find_iface(struct device_node *np)
+/* Find the interface@N (N = @idx) child node under @np by its reg. */
+static struct device_node *rtl8196e_dt_find_iface(struct device_node *np, u32 idx)
 {
 	struct device_node *child;
 	u32 reg;
 
 	for_each_child_of_node(np, child) {
-		if (!of_property_read_u32(child, "reg", &reg) && reg == 0)
-			return child;
-	}
-
-	for_each_child_of_node(np, child) {
-		if (of_node_name_eq(child, "interface@0"))
+		if (!of_property_read_u32(child, "reg", &reg) && reg == idx)
 			return child;
 	}
 
 	return NULL;
 }
 
-/* Parse the &ethernet DT node and its interface@0 child; fill @iface with the result. */
-int rtl8196e_dt_parse(struct device *dev, struct rtl8196e_dt_iface *iface)
+/*
+ * Parse the &ethernet DT node and its interface@N (N = @idx) child; fill @iface with the
+ * result. interface@0 falls back to defaults; a missing interface@1 is -ENOENT.
+ */
+int rtl8196e_dt_parse(struct device *dev, struct rtl8196e_dt_iface *iface, u32 idx)
 {
 	struct device_node *np = dev->of_node;
 	struct device_node *if_np;
@@ -71,7 +69,9 @@ int rtl8196e_dt_parse(struct device *dev, struct rtl8196e_dt_iface *iface)
 	if (!of_property_read_u32(np, "link-poll-ms", &iface->link_poll_ms))
 		iface->link_poll_ms_set = true;
 
-	if_np = rtl8196e_dt_find_iface(np);
+	if_np = rtl8196e_dt_find_iface(np, idx);
+	if (!if_np && idx)
+		return -ENOENT;
 	if (!if_np) {
 		dev_warn(dev, "no interface@0 node found, using defaults\n");
 		return 0;

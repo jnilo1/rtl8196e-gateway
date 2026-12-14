@@ -63,8 +63,9 @@ int rtl8196e_ring_tx_reclaim(struct rtl8196e_ring *ring,
 
 int rtl8196e_ring_rx_poll(struct rtl8196e_ring *ring, int budget,
 				 struct napi_struct *napi,
-				 struct net_device *dev, int *delivered_out,
+				 struct net_device *lan_dev, int *delivered_out,
 				 unsigned int *delivered_bytes_out);
+void rtl8196e_ring_set_rx_dev(struct rtl8196e_ring *ring, u32 ports, struct net_device *dev);
 
 int rtl8196e_ring_tx_free_count(struct rtl8196e_ring *ring);
 void rtl8196e_ring_panic_snapshot(struct rtl8196e_ring *ring,

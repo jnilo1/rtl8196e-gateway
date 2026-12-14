@@ -24,12 +24,12 @@ void rtl8196e_hw_link_status(struct rtl8196e_hw *hw, int port,
 			     bool *link, int *speed_mbps, bool *full_duplex);
 void rtl8196e_hw_l2_setup(struct rtl8196e_hw *hw);
 void rtl8196e_hw_l2_trap_enable(struct rtl8196e_hw *hw);
-int rtl8196e_hw_l2_add_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, u32 portmask);
-int rtl8196e_hw_l2_check_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid);
-int rtl8196e_hw_l2_add_bcast_entry(struct rtl8196e_hw *hw, u8 fid, u32 portmask);
-int rtl8196e_hw_vlan_setup(struct rtl8196e_hw *hw, u16 vid, u8 fid,
-			   u32 member_ports, u32 untag_ports);
-int rtl8196e_hw_netif_setup(struct rtl8196e_hw *hw, const u8 *mac, u16 vid,
+int rtl8196e_hw_l2_add_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, u8 way, u32 portmask);
+int rtl8196e_hw_l2_check_cpu_entry(struct rtl8196e_hw *hw, const u8 *mac, u8 fid, u8 way);
+int rtl8196e_hw_l2_add_bcast_entry(struct rtl8196e_hw *hw, u8 fid, u8 way, u32 portmask);
+int rtl8196e_hw_vlan_setup(struct rtl8196e_hw *hw, u32 index, u16 vid, u8 fid,
+			   u32 member_ports, u32 untag_ports, u32 pvid_ports);
+int rtl8196e_hw_netif_setup(struct rtl8196e_hw *hw, u32 index, const u8 *mac, u16 vid,
 			    u16 mtu, u32 member_ports);
 
 void rtl8196e_hw_set_rx_rings(struct rtl8196e_hw *hw, void *pkthdr, void *mbuf);

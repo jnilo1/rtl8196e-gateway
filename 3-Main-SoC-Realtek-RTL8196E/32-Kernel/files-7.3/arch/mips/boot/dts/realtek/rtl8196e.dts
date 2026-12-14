@@ -189,17 +189,16 @@
 		mtu = <1500>;               /* Maximum transmission unit */
 	};
 
-	/* Example for future eth1/WAN interface:
+	/* Example of a second interface (eth1, e.g. a router's WAN jack on
+	 * port 0; interface@0 would then leave port 0 out of its member-ports).
+	 * Without local-mac-address it takes eth0's MAC + 1.
 	 *
 	 * interface@1 {
 	 *     reg = <1>;
 	 *     ifname = "eth1";
-	 *     local-mac-address = [02 14 B8 EE B7 55];
 	 *     vlan-id = <2>;
-	 *     forwarding-id = <0>;
-	 *     member-ports = <0x20>;    // Port 5 (bit 5)
-	 *     untag-ports = <0x20>;
-	 *     is-wan = <1>;             // WAN interface
+	 *     member-ports = <0x01>;    // Port 0 (bit 0)
+	 *     untag-ports = <0x01>;
 	 *     mtu = <1500>;
 	 * };
 	 */

@@ -84,9 +84,13 @@ audit history in `AUDIT.md`, per-release throughput in `PERFORMANCE.md`
   - `mtu` — MTU (default: 1500, accepted range 576–1500)
   - `phy-id` — PHY address for MDIO (default: same as port number)
   - `link-poll-ms` — link status polling interval (also on parent node)
-- Additional interface nodes are silently ignored (the first child
-  with `reg = <0>` wins; a warning is emitted only when no
-  `interface@0` node is found at all).
+- An optional `interface@1` (`reg = <1>`, same properties) adds a second
+  netdev, for example a router's WAN jack. Its `member-ports` and
+  `vlan-id` must differ from `interface@0`'s; it uses FID 1 and its own
+  NETIF entry, shares eth0's rings, NAPI and TX queue (frames carry its
+  VID as a hwaccel tag), and RX picks it by source port. Opening it opens
+  eth0. Further interface nodes are ignored; a warning is emitted only
+  when no `interface@0` node is found.
 - The `realtek,syscon` phandle is mandatory: probe defers on
   `-EPROBE_DEFER` and fails on any other lookup error (ETHDRV-001).
 - `lan-led-gpios` on the parent Ethernet node identifies the active-low shared
