@@ -24,7 +24,9 @@ MIPS CPU's interrupt pins:
 Sources used on this platform (GIMR/GISR bit numbers): TC0 timer (8),
 UART0 console (12), UART1 radio link (13), switch core / Ethernet (15).
 IRR1 covers bits 8–15, four bits per source. Everything else (USB, OTG,
-TC1, PCIe fields in IRR2) is routed to 0 = disabled.
+TC1) is routed to 0 = disabled. PCIe (bit 21, in IRR2) goes to the IP2
+cascade, for boards with a PCIe device such as a Wi-Fi chip; its GIMR bit
+stays masked until a driver requests the interrupt.
 
 **Priority is positional, not programmable.** `plat_irq_dispatch()` services
 pending CPU IPs in fixed order IP7 > IP4 > IP3 > IP2. The routing therefore

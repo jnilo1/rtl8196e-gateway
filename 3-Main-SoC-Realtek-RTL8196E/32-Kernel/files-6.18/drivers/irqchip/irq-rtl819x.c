@@ -127,8 +127,8 @@ static void realtek_soc_irq_init(void)
 
 	ic_w32(irr1_val, REALTEK_IC_REG_IRR1);
 
-	/* IRR2: All peripherals disabled (no PCIe) */
-	irr2_val = 0x00000000;
+	/* IRR2: PCIe (GIMR bit 21) → IP2 (cascaded, virq 37); masked until a PCIe driver requests it */
+	irr2_val = (0x2 << 20);
 	ic_w32(irr2_val, REALTEK_IC_REG_IRR2);
 
 	/* IRR0 and IRR3: Not used */
