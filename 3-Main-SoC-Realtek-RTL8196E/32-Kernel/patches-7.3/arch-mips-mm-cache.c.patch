@@ -1,6 +1,16 @@
 --- a/arch/mips/mm/cache.c
 +++ b/arch/mips/mm/cache.c
-@@ -214,5 +214,10 @@
+@@ -79,6 +79,9 @@
+ void (*_dma_cache_wback_inv)(unsigned long start, unsigned long size);
+ void (*_dma_cache_wback)(unsigned long start, unsigned long size);
+ void (*_dma_cache_inv)(unsigned long start, unsigned long size);
++EXPORT_SYMBOL_GPL(_dma_cache_wback_inv);
++EXPORT_SYMBOL_GPL(_dma_cache_wback);
++EXPORT_SYMBOL_GPL(_dma_cache_inv);
+ 
+ #endif /* CONFIG_DMA_NONCOHERENT */
+ 
+@@ -214,5 +217,10 @@
  	if (IS_ENABLED(CONFIG_CPU_CAVIUM_OCTEON) && cpu_has_octeon_cache)
  		octeon_cache_init();
  
