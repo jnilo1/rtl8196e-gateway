@@ -10,7 +10,8 @@
 #
 # Examples:
 #   ./build_nano.sh              # Default version (9.3)
-#   ./build_nano.sh 7.2          # Specific version
+#   SOURCE_SHA256=<digest> ./build_nano.sh 7.2   # Specific version, with the
+#                                                # SHA-256 of its tarball
 #
 # J. Nilo - Dec 2025
 
@@ -23,6 +24,9 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 
 # Parse version argument
 VERSION="${1:-9.3}"
+# SHA-256 of the default version's tarball (nano-9.3.tar.xz), checked against
+# the SHA-512 in Alpine's main/nano APKBUILD. Another version: pass SOURCE_SHA256.
+SOURCE_SHA256="${SOURCE_SHA256:-a9affc52c9596ee0682bcdd4ceb3c0b235eb221d83d733dfd9b0dff45897cb0d}"
 MAJOR_VERSION="${VERSION%%.*}"
 SOURCE_DIR="${SCRIPT_DIR}/nano-${VERSION}"
 INSTALL_DIR="${USERDATA_PART}/skeleton/usr/bin"
@@ -36,10 +40,12 @@ if [ ! -d "$NCURSESW_DIR" ]; then
     "${SCRIPT_DIR}/build_ncursesw.sh"
 fi
 
-# Download if necessary (into script directory)
+# Download if necessary (into script directory), checked before extraction
 if [ ! -d "$SOURCE_DIR" ]; then
     echo "📥 Downloading nano-${VERSION}..."
-    wget -qO- "https://www.nano-editor.org/dist/v${MAJOR_VERSION}/nano-${VERSION}.tar.xz" | tar xJ -C "${SCRIPT_DIR}"
+    . "${PROJECT_ROOT}/lib/fetch_source.sh"
+    fetch_source "https://www.nano-editor.org/dist/v${MAJOR_VERSION}/nano-${VERSION}.tar.xz" \
+        "${SOURCE_SHA256}" "${SCRIPT_DIR}"
 fi
 
 # Toolchain
@@ -47,6 +53,7 @@ TOOLCHAIN_DIR="${PROJECT_ROOT}/x-tools/mips-lexra-linux-musl"
 if ! command -v mips-lexra-linux-musl-gcc >/dev/null 2>&1; then
     export PATH="${TOOLCHAIN_DIR}/bin:$PATH"
 fi
+. "${PROJECT_ROOT}/lib/lexra_toolchain.sh"; lexra_toolchain_check || exit 1
 export CROSS_COMPILE="mips-lexra-linux-musl-"
 export CC="${CROSS_COMPILE}gcc"
 export AR="${CROSS_COMPILE}ar"

@@ -128,10 +128,10 @@ nav:
       - Overview: 3-Main-SoC-Realtek-RTL8196E/32-Kernel/README.md
       - UART diagnostics: 3-Main-SoC-Realtek-RTL8196E/32-Kernel/tools/README.md
       - UART↔TCP bridge:
-        - Operation: 3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/README.md
-        - Security: 3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/SECURITY.md
-      - Watchdog driver: 3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18/drivers/watchdog/README.md
-      - Ethernet driver performance: 3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18/drivers/net/ethernet/rtl8196e-eth/PERFORMANCE.md
+        - Operation: https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/README.md
+        - Security: https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/SECURITY.md
+      - Watchdog driver: https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/watchdog/README.md
+      - Ethernet driver performance: 3-Main-SoC-Realtek-RTL8196E/32-Kernel/PERFORMANCE.md
     - Rootfs: 3-Main-SoC-Realtek-RTL8196E/33-Rootfs/README.md
     - Userdata:
       - Persistent services and configuration: 3-Main-SoC-Realtek-RTL8196E/34-Userdata/README.md

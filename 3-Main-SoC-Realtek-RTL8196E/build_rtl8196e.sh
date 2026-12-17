@@ -4,7 +4,7 @@
 # Works both in Docker container and native Ubuntu 22.04 / WSL2.
 #
 # Prerequisites:
-#   - Toolchain built: ../1-Build-Environment/10-lexra-toolchain/
+#   - Toolchain built: ../1-Build-Environment/build_toolchain.sh
 #   - Tools built: ../1-Build-Environment/11-realtek-tools/
 #
 # Usage:

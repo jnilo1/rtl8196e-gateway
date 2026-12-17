@@ -123,3 +123,6 @@ gateway.env
 # compose files stay generic and the working tree stays clean.
 2-Zigbee-Radio-Silabs-EFR32/26-OT-RCP/docker/.env
 3-Main-SoC-Realtek-RTL8196E/32-Kernel/*.sha256sums
+
+# rtl8196e-linux fetched at the pinned commit by 32-Kernel/build_kernel.sh
+.platform/

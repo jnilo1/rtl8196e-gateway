@@ -179,7 +179,7 @@ explained in [`EMBERZNET-8.x-GUIDE.md`](./EMBERZNET-8.x-GUIDE.md).
 ## References
 
 - [cpc-daemon](https://github.com/SiliconLabs/cpc-daemon)
-- [rtl8196e-uart-bridge](../../3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/README.md) — the gateway's UART↔TCP bridge
+- [rtl8196e-uart-bridge](https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/README.md) — the gateway's UART↔TCP bridge
 
 ## License
 

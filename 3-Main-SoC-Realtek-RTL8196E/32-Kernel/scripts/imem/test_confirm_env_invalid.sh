@@ -14,7 +14,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 harness="$here/confirm_candidates.sh"
-judge="$here/confirm_results.py"
+judge="${PLATFORM_SRC:?set PLATFORM_SRC to a checkout of rtl8196e-linux}/kernel/imem/confirm_results.py"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 loop="$work/loop.sh"
 awk '/^# >>> round loop/{p=1} p{print} /^# <<< round loop/{exit}' "$harness" >"$loop"

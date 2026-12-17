@@ -55,7 +55,7 @@ echo ""
 echo "Checking Lexra toolchain..."
 if [ ! -d "${TOOLCHAIN_PREFIX}" ]; then
     echo "ERROR: Lexra toolchain not found at ${TOOLCHAIN_PREFIX}"
-    echo "Please run ../10-lexra-toolchain/build_toolchain.sh first"
+    echo "Please run ../build_toolchain.sh first"
     exit 1
 fi
 export PATH="${TOOLCHAIN_PREFIX}/bin:${PATH}"

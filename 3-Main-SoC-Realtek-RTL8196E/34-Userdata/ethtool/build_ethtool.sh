@@ -2,7 +2,8 @@
 # build_ethtool.sh — Build STATIC ethtool with Lexra toolchain (musl) for RTL8196E
 #
 # ethtool: standard Linux network device control & diagnostic tool.
-# Source: https://mirrors.edge.kernel.org/pub/software/network/ethtool/
+# Source: https://cdn.kernel.org/pub/software/network/ethtool/ (checked against
+#         the sha256sums.asc published next to the tarballs)
 # License: GPL-2.0
 #
 # This component is NOT installed in skeleton/usr/bin/ — the cross-compiled
@@ -41,6 +42,7 @@ TOOLCHAIN_DIR="${PROJECT_ROOT}/x-tools/mips-lexra-linux-musl"
 if ! command -v mips-lexra-linux-musl-gcc >/dev/null 2>&1; then
     export PATH="${TOOLCHAIN_DIR}/bin:$PATH"
 fi
+. "${PROJECT_ROOT}/lib/lexra_toolchain.sh"; lexra_toolchain_check || exit 1
 export CROSS_COMPILE="mips-lexra-linux-musl-"
 export CC="${CROSS_COMPILE}gcc"
 export AR="${CROSS_COMPILE}ar"
@@ -58,11 +60,31 @@ echo "CFLAGS:   ${CFLAGS}"
 echo "LDFLAGS:  ${LDFLAGS}"
 echo ""
 
-# Download if necessary
+# Download if necessary, from kernel.org's CDN (mirrors.edge.kernel.org no
+# longer carries ethtool), into a file checked against the sha256sums.asc of
+# the same directory before anything is extracted.
 if [ ! -d "${SOURCE_DIR}" ]; then
-    echo "==> Downloading ethtool-${VERSION}..."
-    wget -qO- "https://mirrors.edge.kernel.org/pub/software/network/ethtool/ethtool-${VERSION}.tar.xz" \
-        | tar xJ -C "${SCRIPT_DIR}"
+    BASE_URL="https://cdn.kernel.org/pub/software/network/ethtool"
+    TARBALL="ethtool-${VERSION}.tar.xz"
+    DL_DIR="$(mktemp -d)"
+    trap 'rm -rf "${DL_DIR}"' EXIT
+    echo "==> Downloading ${TARBALL}..."
+    wget -q -O "${DL_DIR}/${TARBALL}" "${BASE_URL}/${TARBALL}"
+    wget -q -O "${DL_DIR}/sha256sums.asc" "${BASE_URL}/sha256sums.asc"
+    WANT="$(awk -v f="${TARBALL}" '$2 == f { print $1 }' "${DL_DIR}/sha256sums.asc")"
+    HAVE="$(sha256sum "${DL_DIR}/${TARBALL}" | cut -d' ' -f1)"
+    if [ -z "${WANT}" ]; then
+        echo "ERROR: ${TARBALL} is not listed in ${BASE_URL}/sha256sums.asc" >&2
+        exit 1
+    fi
+    if [ "${HAVE}" != "${WANT}" ]; then
+        echo "ERROR: ${TARBALL} does not match sha256sums.asc" >&2
+        echo "  expected ${WANT}" >&2
+        echo "  got      ${HAVE}" >&2
+        exit 1
+    fi
+    echo "    sha256 OK (${HAVE})"
+    tar xJf "${DL_DIR}/${TARBALL}" -C "${SCRIPT_DIR}"
 fi
 
 cd "${SOURCE_DIR}"

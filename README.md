@@ -124,7 +124,7 @@ for SSH keys, network settings, backups, LEDs, radio state, and recovery.
 
 The Zigbee bridge on TCP port 8888 has no application-level authentication.
 Keep it on a trusted LAN or bind it to loopback and use an SSH tunnel; see the
-[UART bridge security guide](./3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/SECURITY.md).
+[UART bridge security guide](https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/SECURITY.md).
 
 ## Documentation map
 

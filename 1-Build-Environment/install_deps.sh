@@ -55,6 +55,8 @@ apt-get install -y \
     help2man \
     texinfo \
     libtool-bin \
+    autoconf \
+    automake \
     libncurses5-dev \
     unzip \
     wget \
@@ -93,28 +95,23 @@ echo "  BUILDING CROSSTOOL-NG"
 echo "========================================="
 echo ""
 
-CT_NG_VERSION="crosstool-ng-1.28.0"
-CT_NG_URL="http://crosstool-ng.org/download/crosstool-ng/${CT_NG_VERSION}.tar.bz2"
-CT_NG_INSTALL_DIR="/tmp/crosstool-ng-install"
+# The Lexra toolchain recipe is the platform's: toolchain/ of rtl8196e-linux
+# at the commit in platform.pin (lib/platform.sh), fetched into .platform/
+# when PLATFORM_SRC is unset. Located as the real user, so the checkout belongs to that user.
+LEXRA_RECIPE="$(sudo -u "$REAL_USER" env PLATFORM_SRC="${PLATFORM_SRC:-}" \
+    PLATFORM_URL="${PLATFORM_URL:-}" PLATFORM_UNPINNED="${PLATFORM_UNPINNED:-}" \
+    bash -c '. "$1/lib/platform.sh" && platform_resolve && echo "${PLATFORM_SRC}/toolchain"' _ "$PROJECT_ROOT")" || {
+    echo "ERROR: cannot locate the Lexra toolchain recipe (rtl8196e-linux)" >&2
+    exit 1
+}
+echo "Toolchain recipe: ${LEXRA_RECIPE}"
 
-# Build crosstool-ng in /tmp (as regular user)
-cd /tmp
-if [ ! -f "${CT_NG_VERSION}.tar.bz2" ]; then
-    echo "Downloading crosstool-ng..."
-    sudo -u "$REAL_USER" wget -q "${CT_NG_URL}"
-fi
-
-echo "Extracting crosstool-ng..."
-sudo -u "$REAL_USER" rm -rf "${CT_NG_VERSION}"
-sudo -u "$REAL_USER" tar xjf "${CT_NG_VERSION}.tar.bz2"
-
-echo "Building crosstool-ng..."
-cd "${CT_NG_VERSION}"
-sudo -u "$REAL_USER" ./configure --prefix="${CT_NG_INSTALL_DIR}" >/dev/null
-sudo -u "$REAL_USER" make -j$(nproc) >/dev/null 2>&1
-sudo -u "$REAL_USER" make install >/dev/null
-
-echo "crosstool-ng installed to ${CT_NG_INSTALL_DIR}"
+# The crosstool-NG release is pinned by the toolchain recipe; the recipe's
+# install_crosstool_ng.sh downloads it, checks it against crosstool-ng.sha256
+# and installs it, as the real user, into x-tools/crosstool-ng-<version>/ of
+# this repository, where build_toolchain.sh finds it.
+sudo -u "$REAL_USER" PROJECT_ROOT="${PROJECT_ROOT}" \
+    "${LEXRA_RECIPE}/install_crosstool_ng.sh"
 echo ""
 
 echo "========================================="
@@ -123,7 +120,7 @@ echo "========================================="
 echo ""
 echo "Packages installed:"
 echo "  - Build essentials: build-essential, bison, flex, gawk, bc"
-echo "  - Crosstool-ng: help2man, texinfo, libtool-bin, libncurses5-dev"
+echo "  - Crosstool-ng: help2man, texinfo, libtool-bin, autoconf, automake, libncurses5-dev"
 echo "  - Kernel build: libssl-dev, libelf-dev, device-tree-compiler"
 echo "  - Compression: bzip2, lbzip2, xz-utils, zlib1g-dev"
 echo "  - Filesystem: squashfs-tools, mtd-utils, fakeroot, cpio"
@@ -139,16 +136,10 @@ echo "  BUILDING LEXRA TOOLCHAIN"
 echo "========================================="
 echo ""
 
-# Export variables for build_toolchain.sh
-export PATH="${CT_NG_INSTALL_DIR}/bin:$PATH"
-export PROJECT_ROOT
-
-# Run build_toolchain.sh as the real user
-cd "${SCRIPT_DIR}/10-lexra-toolchain"
-sudo -u "$REAL_USER" \
-    PATH="${CT_NG_INSTALL_DIR}/bin:$PATH" \
-    PROJECT_ROOT="${PROJECT_ROOT}" \
-    ./build_toolchain.sh
+# Run the recipe's build_toolchain.sh as the real user, installing into this
+# repository's x-tools/ (PROJECT_ROOT)
+sudo -u "$REAL_USER" PROJECT_ROOT="${PROJECT_ROOT}" \
+    "${LEXRA_RECIPE}/build_toolchain.sh"
 
 echo ""
 echo "========================================="

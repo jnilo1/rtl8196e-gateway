@@ -1,0 +1,35 @@
+# tracked hot SDRAM functions of the 7.3.9 layout (the 6.18.66 tracked set, where unique and non-resident in the 7.3.9 policy)
+# function	intent (pin-7a8d391 = colour of the 7.3.9 image built from platform 7a8d391 restored, 2.25 = Ethernet driver 2.25 colour kept)
+kmalloc_reserve	pin-7a8d391
+skb_checksum	pin-7a8d391
+skb_segment	pin-7a8d391
+skb_try_coalesce	pin-7a8d391
+ip_route_use_hint	pin-7a8d391
+ip_local_deliver	pin-7a8d391
+ip_rcv_finish_core	pin-7a8d391
+tcp_sendmsg_locked	pin-7a8d391
+tcp_ack	pin-7a8d391
+__tcp_transmit_skb	pin-7a8d391
+tcp_schedule_loss_probe	pin-7a8d391
+tcp_write_xmit	pin-7a8d391
+tcp_add_backlog	pin-7a8d391
+tcp_v4_rcv	pin-7a8d391
+tcp4_gro_receive	pin-7a8d391
+tcp_gso_segment	pin-7a8d391
+raw_local_deliver	pin-7a8d391
+inet_gso_segment	pin-7a8d391
+fib_validate_source	pin-7a8d391
+__alloc_frozen_pages_noprof	pin-7a8d391
+__zone_watermark_ok	pin-7a8d391
+get_page_from_freelist	pin-7a8d391
+__page_frag_alloc_align	pin-7a8d391
+kfree	pin-7a8d391
+rtl8196e_poll	2.25
+rtl8196e_start_xmit	2.25
+__netif_receive_skb_core.constprop.0	pin-7a8d391
+netif_receive_skb_list_internal	pin-7a8d391
+sk_filter_trim_cap	pin-7a8d391
+dev_gro_receive	pin-7a8d391
+eth_type_trans	pin-7a8d391
+__bzero	pin-7a8d391
+rtl8196e_isr	2.25

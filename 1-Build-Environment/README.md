@@ -77,7 +77,9 @@ sudo ./install_deps.sh
 The script:
 
 1. installs Ubuntu host packages and i386 compatibility libraries;
-2. builds the patched Lexra MIPS toolchain;
+2. installs the crosstool-NG release the Lexra toolchain recipe pins, then
+   builds the patched Lexra MIPS toolchain from that recipe in rtl8196e-linux
+   (fetched at the pinned commit into `.platform/`, see below);
 3. builds the Realtek image tools;
 4. downloads ARM GCC, `slc-cli`, Gecko SDK 4.5.1, and Commander;
 5. writes the tools under the project directory where build scripts discover
@@ -86,6 +88,8 @@ The script:
 Created directories:
 
 ```text
+<project>/.platform/rtl8196e-linux/     (unless PLATFORM_SRC is set)
+<project>/x-tools/crosstool-ng-1.29.0/
 <project>/x-tools/mips-lexra-linux-musl/
 <project>/silabs-tools/
 <project>/1-Build-Environment/11-realtek-tools/bin/
@@ -99,8 +103,12 @@ invoking user so the generated trees retain useful ownership.
 From `1-Build-Environment`:
 
 ```bash
-docker build -t rtl8196e-gateway-builder .
+./build_docker_image.sh
 ```
+
+The script passes the Lexra toolchain recipe from `rtl8196e-linux` to
+`docker build`. A plain `docker build .` fails, because it has no recipe to copy
+from.
 
 Open an interactive build shell:
 
@@ -127,9 +135,10 @@ docker run --rm \
 ```
 
 The bind mount is bidirectional, so built images appear in the normal project
-directories. The container entrypoint links its internal toolchains into the
-same `/workspace/x-tools` and `/workspace/silabs-tools` locations expected by
-native build scripts.
+directories. The container entrypoint links its Lexra toolchain and Realtek
+tools to `/workspace/x-tools` and `/workspace/1-Build-Environment/11-realtek-tools/bin`,
+the locations native build scripts expect; the Silabs tools are on the
+container's `PATH`, with `GECKO_SDK` and `ARM_GCC_DIR` set.
 
 If you still have the pre-v4 image name, retag it rather than rebuilding:
 
@@ -144,7 +153,7 @@ docker tag lidl-gateway-builder rtl8196e-gateway-builder
 | Lexra MIPS GCC/binutils/musl | Bootloader, kernel, rootfs, userdata | GCC 15.2.0, binutils 2.45.1, musl 1.2.6 | `x-tools/mips-lexra-linux-musl/` |
 | Realtek `cvimg`, `lzma`, `flash_erase` | Image packaging and device tools | Built from source | `1-Build-Environment/11-realtek-tools/bin/` |
 | ARM GCC | EFR32 applications | 12.2 | `silabs-tools/arm-gnu-toolchain/` |
-| Silabs `slc-cli` + Gecko SDK | EFR32 generation/build | SLC 5.11, GSDK 4.5.0 | `silabs-tools/slc_cli/`, `silabs-tools/gecko_sdk/` |
+| Silabs `slc-cli` + Gecko SDK | EFR32 generation/build | SLC 5.11, GSDK 4.5.1 | `silabs-tools/slc_cli/`, `silabs-tools/gecko_sdk/` |
 | Simplicity Commander | EFR32 inspection/recovery | Silabs pre-built tool | `silabs-tools/commander/` |
 
 The RTL8196E uses a Lexra core without standard MIPS unaligned-access
@@ -181,12 +190,45 @@ Reference: [EFR32 radio firmware](../2-Zigbee-Radio-Silabs-EFR32/README.md).
 Each top-level builder supports targeted work; run it with `--help` before
 assuming a target name or environment variable.
 
+## Where the Lexra toolchain comes from
+
+The RTL8196E's Lexra core lacks some MIPS instructions and has a few of its own,
+so the cross toolchain (`mips-lexra-linux-musl`) is built from a recipe kept in
+the platform repository
+[rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux), in `toolchain/`, at
+the commit named by `../platform.pin`. The recipe is not copied here.
+`build_toolchain.sh`, `install_deps.sh`, `build_docker_image.sh` and the kernel
+build use `PLATFORM_SRC` when it is set (it must be at the pinned commit).
+Otherwise they fetch the pinned commit into `../.platform/`, which needs git and
+network access the first time.
+
+The recipe works as follows:
+
+- **Alpine Linux edge is the source of truth** for binutils, GCC and musl: the
+  versions (binutils 2.45.1, GCC 15.2.0, musl 1.2.6) and the downstream patches
+  Alpine applies to them. The source archives are the upstream releases Alpine
+  builds from; they are checked against Alpine's SHA-512 (`sources.sha512`). The
+  kernel headers (Linux 6.16) are checked against kernel.org's published digest.
+- **Lexra support** is one patch per component, applied after Alpine's.
+- **crosstool-NG** (1.29.0, pinned and checksummed) only orchestrates: it
+  downloads the archives, applies the patches, builds the toolchain in order and
+  installs it under `x-tools/`. Its own bundled patches are not used. The
+  recipe's `install_crosstool_ng.sh` installs that release, without root, into
+  `x-tools/crosstool-ng-1.29.0/`.
+
+`./build_toolchain.sh` here runs the recipe's `install_crosstool_ng.sh` (nothing
+to do once installed), then its `build_toolchain.sh`, which first downloads,
+then verifies every archive, then builds offline from the verified copies. The installed toolchain records a fingerprint
+of the recipe it was built from, and every RTL8196E build checks it: after a
+recipe change, the build asks for a rebuild instead of silently using a
+toolchain made from other patches.
+
 ## Directory map
 
 | Path | Purpose |
 | --- | --- |
-| `10-lexra-toolchain/` | crosstool-ng configuration and Lexra compiler patches |
-| `10-lexra-toolchain/TOOLCHAIN_UPDATE.md` | Toolchain version history and bump procedure |
+| `build_toolchain.sh` | Installs the pinned crosstool-NG and builds the Lexra toolchain into `../x-tools/` from the pinned platform's recipe (`toolchain/` of rtl8196e-linux, where `TOOLCHAIN_UPDATE.md` holds the version history and bump procedure) |
+| `build_docker_image.sh` | Builds the Docker image with that recipe as a build context |
 | `11-realtek-tools/` | `cvimg`, legacy LZMA, and device-side flash utilities |
 | `12-silabs-toolchain/` | Silabs tool download and environment setup |
 | `12-silabs-toolchain/downloads/` | Drop-in for `slc-cli` / Commander archives downloaded in a browser |
@@ -212,7 +254,7 @@ downloading it. Details in
 For a deliberately clean Docker retry:
 
 ```bash
-docker build --no-cache -t rtl8196e-gateway-builder .
+./build_docker_image.sh --no-cache
 ```
 
 ### `slc-cli` or Gecko SDK is missing
@@ -229,9 +271,9 @@ Normal EFR32 build scripts source it automatically.
 ### Toolchain not found
 
 Keep the generated directories at their default project-relative locations or
-put the compiler explicitly on `PATH`. An error that a valid MIPS binary cannot
-execute may indicate missing i386 compatibility libraries rather than a missing
-file.
+put the compiler explicitly on `PATH`. The Lexra compiler and the Realtek tools
+are x86-64 host programs; the i386 compatibility libraries are needed only by
+Commander's 32-bit helper (see "Architecture" above).
 
 ### Git LFS content is incomplete
 

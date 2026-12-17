@@ -214,8 +214,8 @@ divisors and a 200 MHz bus clock, so the achievable baud is
 **892857** = 200000000 / (16 × 14) hits an exact integer divisor: **0% baud
 error** on the RTL side. The EFR32 reaches 893023 with its fractional divider
 (0.02% mismatch). That is 7.7× the original 115200 and within 3% of 921600.
-The full divisor investigation is in
-[`POST-MORTEM-6.18.md`](../../3-Main-SoC-Realtek-RTL8196E/32-Kernel/POST-MORTEM-6.18.md).
+The divisor quirk and the supported baud ladder are described in the
+[UART driver design](https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/tty/serial/8250/DESIGN.md) of rtl8196e-linux.
 
 ```bash
 # 1. Build the GBL at the desired baud

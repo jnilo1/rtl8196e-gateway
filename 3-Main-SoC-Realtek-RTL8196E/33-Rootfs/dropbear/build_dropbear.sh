@@ -41,6 +41,7 @@ TOOLCHAIN_DIR="${PROJECT_ROOT}/x-tools/mips-lexra-linux-musl"
 if ! command -v mips-lexra-linux-musl-gcc >/dev/null 2>&1; then
     export PATH="${TOOLCHAIN_DIR}/bin:$PATH"
 fi
+. "${PROJECT_ROOT}/lib/lexra_toolchain.sh"; lexra_toolchain_check || exit 1
 export CROSS_COMPILE="mips-lexra-linux-musl-"
 export CC="${CROSS_COMPILE}gcc"
 export AR="${CROSS_COMPILE}ar"

@@ -2,9 +2,11 @@
 
 All notable changes to the build environment and the Lexra MIPS cross-toolchain
 are documented here. This covers `1-Build-Environment/` in its entirety:
-`install_deps.sh`, `Dockerfile`, the `10-lexra-toolchain/` crosstool-NG driver,
-the Realtek tools in `11-realtek-tools/`, and the Silabs tools installer in
-`12-silabs-toolchain/`.
+`install_deps.sh`, `Dockerfile`, the Lexra toolchain build, the Realtek tools in
+`11-realtek-tools/`, and the Silabs tools installer in `12-silabs-toolchain/`.
+Until the [Unreleased] section the toolchain recipe was `10-lexra-toolchain/`; it
+now lives in the platform repository rtl8196e-linux (`toolchain/`), whose history
+continues there.
 
 Toolchain component versions at each release:
 
@@ -15,6 +17,7 @@ Toolchain component versions at each release:
 | v2.0.0 | 1.26.0 | 2.34 | 8.5.0 | 1.2.5 | 5.10.240 |
 | v2.1.6 | 1.26.0 | 2.34 | 8.5.0 | 1.2.5 | 5.10.240 |
 | **v3.0.0** | **1.28.0** | **2.45.1** | **15.2.0** | **1.2.6** | **6.16** |
+| Unreleased | **1.29.0** | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
 
 v0 was a teardown-and-docs-only snapshot — no toolchain in the tree yet. The
 toolchain entered the repository at v1.0.0 and was frozen on the GCC 8 /
@@ -30,6 +33,7 @@ here so the next one starts from a date instead of from scratch.
 | Reviewed | Alpine edge then | Verdict |
 |---|---|---|
 | 2026-09-03 | binutils 2.45.1-r1, GCC 15.2.0-r9, musl 1.2.6-r3 | No rebase. No upstream version moved since the v3.0.0 rebase. |
+| 2026-12-15 | binutils 2.45.1-r1, GCC 15.2.0-r9, musl 1.2.6-r7 | No version moved. Three musl patches taken (popen race, `fstatat` NULL path, CVE-2026-107891); see [Unreleased]. |
 
 Detail for 2026-09-03: binutils had no aports commit since 2025-11-22; the
 eight GCC commits were all Alpine packaging (the `libgcc` / `libgcc-static`
@@ -46,6 +50,120 @@ rebuild re-lays the kernel text, and placement alone has been measured on this
 platform to move Ethernet throughput by several Mbit/s, so it costs a release
 bench. Watch for an upstream **version** bump in edge — GCC 16, musl 1.2.7 —
 not for `pkgrel` movement.
+
+---
+
+## [4.9.0] - 2026-12-17
+
+_crosstool-NG 1.28.0 → 1.29.0; binutils 2.45.1, GCC 15.2.0, musl 1.2.6 and Linux
+headers 6.16 unchanged, from the same archives and patches._
+
+### The Lexra toolchain recipe now lives in rtl8196e-linux only
+
+The recipe — crosstool-NG pin and config, source digests, Alpine and Lexra patches,
+`build_toolchain.sh`, `recipe_fingerprint.sh`, `TOOLCHAIN_UPDATE.md` — was carried
+in two identical copies, `10-lexra-toolchain/` here and `toolchain/` in the platform
+repository rtl8196e-linux, which builds the kernel. `10-lexra-toolchain/` is removed;
+the gateway takes the recipe from the platform at the commit in `platform.pin`, so one
+recipe builds the kernel and the rest of the firmware alike, and a toolchain change is
+a platform release followed by a pin bump here. The recipe and its fingerprint are
+unchanged (`31e6f406`): an installed toolchain stays valid.
+
+- `lib/platform.sh` locates the platform for every script: `PLATFORM_SRC` if set
+  (held to the pinned commit unless `PLATFORM_UNPINNED=1`), otherwise the pinned commit
+  fetched into `.platform/rtl8196e-linux`, which the kernel wrapper already did.
+- `build_toolchain.sh` (new, in this directory) builds the toolchain from it;
+  `install_deps.sh` does the same.
+- The Dockerfile copies the recipe from a named build context, `lexra-recipe`, set by
+  the new `build_docker_image.sh`. A plain `docker build .` no longer works.
+- crosstool-NG itself is installed by the recipe's `install_crosstool_ng.sh`
+  (platform v1.1.0): the pinned release, tarball checked against
+  `crosstool-ng.sha256`, built without root into `x-tools/crosstool-ng-<version>/`,
+  where the recipe's `build_toolchain.sh` looks first. `install_deps.sh`, the
+  Dockerfile and `build_toolchain.sh` here call it instead of each carrying its own
+  download, check and build. The native installer used to put crosstool-NG in
+  `/tmp/crosstool-ng-install`, gone after a reboot.
+- `install_deps.sh` and the Dockerfile name `autoconf` and `automake`, which the
+  toolchain build needs and which were only pulled in indirectly before.
+- `lib/lexra_toolchain.sh` checks the installed toolchain against the platform's
+  recipe. The kernel wrapper no longer runs a second check of its own: the platform's
+  build checks against the same recipe.
+- `lib/lexra_toolchain.sh` and `lib/platform.sh` are POSIX sh. Most of their callers
+  (BusyBox, Dropbear and every userdata program) run under `/bin/sh`, where the
+  bash-only `${BASH_SOURCE[0]}` the check used was a fatal "Bad substitution": since
+  the check was introduced, those builds failed before compiling anything. The root
+  now comes from `PROJECT_ROOT`, which every caller sources the library from.
+- README and agent notes corrected: the Docker entrypoint links the Lexra toolchain
+  and the Realtek tools into `/workspace`, not the Silabs tools (those are on the
+  container's `PATH`); the Gecko SDK is 4.5.1; the i386 libraries serve Commander's
+  32-bit helper only, the Lexra toolchain and the Realtek tools being x86-64.
+
+### crosstool-NG 1.29.0, pinned and checked
+
+The crosstool-NG release is now part of the recipe: `10-lexra-toolchain/crosstool-ng.version`
+names it, `crosstool-ng.sha256` holds the digest of its tarball, and `install_deps.sh`, the
+`Dockerfile` and `build_toolchain.sh` all follow them. Before, the native installer and the
+Docker image fetched 1.28.0 over plain HTTP without any check, while the shipped
+`x-tools` had been built with a 1.28.0 git snapshot (`1.28.0.3_a3fef85`).
+
+The move does not change generated code. The Lidl 6.18.66 kernel built with both
+toolchains has the same instructions at the same addresses and the same section sizes
+(`.comment` aside); the 3337 instructions that differ keep their opcode and registers
+and differ only by the displacement to data that moved by 16, 20 or 32 bytes, because
+the kernel banner names the compiler and the new name is shorter.
+
+### Three Alpine musl fixes, and every patch applies with no offset
+
+musl takes the three Alpine patches added since the 2026-09-03 review, which
+Alpine ships in musl 1.2.6-r7 and whose files match its APKBUILD digests:
+
+- `006-alpine-0001-fix-toctou-race-in-popen-children-s-closing-of-other.patch`, the
+  upstream fix for the `popen` race the 2026-09-03 review deferred to this rebuild;
+- `007-alpine-fstatat-null.patch`: `fstatat()` accepts a NULL path with
+  `AT_EMPTY_PATH`, as Linux does since 6.11;
+- `008-alpine-CVE-2026-107891.patch`, the upstream fix for integer overflows in
+  `regcomp()`, the regular-expression compiler BusyBox's `grep`, `sed` and `awk` use.
+
+Alpine's `adjust-paths.patch` is not taken: it removes `_PATH_UTMP` / `_PATH_WTMP`
+from `<paths.h>` for Alpine's utmps, a policy this firmware does not follow. The
+binutils (`s390x-pie`) and GCC patches Alpine carries and we do not are still other
+architectures and runtimes outside the v3.0.0 filter.
+
+Every patch now applies to its tree, at its place in the stack, with no offset and no
+fuzz. Five did not: binutils `001` and `002` (since the v3.0.0 rebase), musl `001` and
+`003`, and the new musl `008`. Their bodies are regenerated against the exact tree they
+apply to, their headers kept; for binutils and musl the tree the regenerated stack gives
+is byte-identical to the one the original stack gives, so only the three new musl
+patches change what is compiled.
+
+### Every source archive is verified before use
+
+crosstool-NG has digests only for the versions in its own tables, so binutils 2.45.1,
+GCC 15.2.0 and the 6.16 headers were downloaded unchecked ("digest missing").
+`build_toolchain.sh` now downloads first, checks those archives against
+`10-lexra-toolchain/sources.sha512` — Alpine's SHA-512 for binutils, GCC and musl, the
+archive matching kernel.org's published digest for the headers — and fails on any
+archive that neither crosstool-NG nor that file can verify. It then builds with downloads
+forbidden, from the checked copies only. musl is fetched from Alpine's distfiles mirror
+first (musl-libc.org was unreachable during the 2026-12-15 test).
+
+### The installed toolchain records its recipe, and every build checks it
+
+`build_toolchain.sh` and the Docker image write a fingerprint of the recipe —
+crosstool-NG pin, config, source digests, patches — into
+`x-tools/mips-lexra-linux-musl/.recipe-fingerprint`. Every script that compiles for the
+RTL8196E (bootloader, kernel, BusyBox, Dropbear, the userdata programs) compares it with
+the recipe of the tree it builds, through `lib/lexra_toolchain.sh`: a toolchain built
+from another recipe — a patch changed with the same GCC version, for instance — is
+refused; one built before this change only gets a warning, or an error with
+`LEXRA_TOOLCHAIN_STRICT=1`. `build_toolchain.sh` no longer skips merely because the prefix
+exists: it reuses a matching toolchain, and rebuilds a different one with
+`LEXRA_REBUILD=1`, moving the old prefix aside.
+
+The recipe's patches are read in place (`CT_LOCAL_PATCH_DIR`) instead of being copied
+into `~/.crosstool-ng/patches`, where files left by an older recipe were applied too.
+The Docker image now builds the toolchain with `build_toolchain.sh`, the same path as a
+native install.
 
 ---
 

@@ -446,7 +446,7 @@ broadcast by other equipment about once every two seconds.
 
 Watch `errs`, `fifo`, the driver-specific counters, TCP retransmissions, and
 actual application symptoms. The detailed mechanism and measurements are in
-the [Ethernet driver design](../3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18/drivers/net/ethernet/rtl8196e-eth/DESIGN.md).
+the [Ethernet driver design](https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/net/ethernet/rtl8196e-eth/DESIGN.md).
 
 ## Ask for help effectively
 

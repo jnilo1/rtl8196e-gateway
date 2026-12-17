@@ -259,7 +259,7 @@ Dropbear is configured to read this file, enabling secure key-based authenticati
 | `build_userdata.sh` | Script to assemble and package the partition |
 
 The Zigbee UART↔TCP bridge is now in-kernel (`rtl8196e-uart-bridge`, part of
-the 6.18 kernel tree — see `../32-Kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/`).
+the kernel port — see [`drivers/net/rtl8196e-uart-bridge/`](https://github.com/jnilo1/rtl8196e-linux/tree/main/kernel/files-6.18/drivers/net/rtl8196e-uart-bridge) in rtl8196e-linux).
 No userspace component to build here.
 
 ## Building
@@ -345,7 +345,7 @@ coordinators to communicate with the Silabs EFR32 radio remotely.
 All under `/sys/module/rtl8196e_uart_bridge/parameters/`. The table above
 is the day-to-day subset; the full parameter list (`nrst_pulse`,
 `nrst_gpio`, …), the device-tree seeding and the stats reference are in the
-[bridge README](../32-Kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/README.md).
+[bridge README](https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/README.md).
 Example:
 
 ```bash
@@ -367,7 +367,7 @@ serial:
 socket://<LINUX_IP>:8888
 ```
 
-Source: `../32-Kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/`.
+Source: [`kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/`](https://github.com/jnilo1/rtl8196e-linux/tree/main/kernel/files-6.18/drivers/net/rtl8196e-uart-bridge) in rtl8196e-linux.
 
 ### netwatch — network-isolation watchdog (`S80netwatch`)
 

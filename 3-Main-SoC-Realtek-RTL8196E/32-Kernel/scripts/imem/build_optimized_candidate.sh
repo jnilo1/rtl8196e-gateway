@@ -3,15 +3,20 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# The I-MEM tools (Python) come from the platform repository, rtl8196e-linux,
+# the checkout build_kernel.sh builds from.
+IMEM_TOOLS="${PLATFORM_SRC:?set PLATFORM_SRC to a checkout of rtl8196e-linux}/kernel/imem"
 KERNEL_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 LINE="${1:-}"
 MANIFEST="${2:-}"
 
-case "$LINE" in
-	6.18) VERSION=6.18.66 ;;
-	7.3) VERSION=7.3.7 ;;
-	*) echo "usage: $0 <6.18|7.3> <selection-manifest.json>" >&2; exit 2 ;;
-esac
+# The exact point release of the line comes from the platform's table of lines.
+VERSION="$(awk -F '\t' -v l="$LINE" '!/^#/ && $1 == l {print $2; exit}' \
+	"$PLATFORM_SRC/kernel/lines.tsv")"
+if [ -z "$LINE" ] || [ -z "$VERSION" ]; then
+	echo "usage: $0 <line> <selection-manifest.json>   (a line of $PLATFORM_SRC/kernel/lines.tsv)" >&2
+	exit 2
+fi
 [ -f "$MANIFEST" ] || { echo "manifest not found: $MANIFEST" >&2; exit 2; }
 MANIFEST="$(realpath "$MANIFEST")"
 OUT="$KERNEL_DIR/imem-work/$VERSION/production"
@@ -38,7 +43,7 @@ cp "$BUILD/vmlinux" "$BUILD/System.map" "$BUILD/.config" "$REFERENCE/"
 cp "$BUILD/vmlinux.unstripped.map" "$REFERENCE/link.map"
 
 echo "=== applying local holes ==="
-python3 "$SCRIPT_DIR/apply_local_holes.py" \
+python3 "$IMEM_TOOLS/apply_local_holes.py" \
 	--manifest "$MANIFEST" --build-dir "$BUILD"
 count="$(python3 - "$MANIFEST" <<'PY'
 import json, sys
@@ -62,10 +67,10 @@ cp "$BUILD/vmlinux" "$BUILD/System.map" "$BUILD/.config" "$CANDIDATE/"
 cp "$BUILD/vmlinux.unstripped.map" "$CANDIDATE/link.map"
 cp "$MANIFEST" "$CANDIDATE/selection-manifest.json"
 
-python3 "$SCRIPT_DIR/check_local_holes.py" \
+python3 "$IMEM_TOOLS/check_local_holes.py" \
 	--manifest "$MANIFEST" --reference "$REFERENCE" --candidate "$CANDIDATE" \
 	--build-dir "$BUILD" --out "$CANDIDATE/invariants.json"
-python3 "$SCRIPT_DIR/scan_dynamic_code.py" \
+python3 "$IMEM_TOOLS/scan_dynamic_code.py" \
 	--reference "$CANDIDATE" --config "$CANDIDATE/.config" --gate-window
 sha256sum "$REFERENCE"/kernel.img "$REFERENCE"/vmlinux \
 	"$CANDIDATE"/kernel.img "$CANDIDATE"/vmlinux \

@@ -4,6 +4,9 @@ set -euo pipefail
 export LC_ALL=C
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# The I-MEM tools (Python) come from the platform repository, rtl8196e-linux,
+# the checkout build_kernel.sh builds from.
+IMEM_TOOLS="${PLATFORM_SRC:?set PLATFORM_SRC to a checkout of rtl8196e-linux}/kernel/imem"
 KERNEL_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 REPO_ROOT="$(git -C "$KERNEL_DIR" rev-parse --show-toplevel)"
 # shellcheck disable=SC1091
@@ -226,5 +229,5 @@ done 3<"$OUTPUT/plan.tsv"
 printf 'env_replays=%s\n' "$replays" >>"$OUTPUT/protocol.txt"
 # <<< round loop
 
-python3 "$SCRIPT_DIR/confirm_results.py" --dir "$OUTPUT" --candidate C --incumbent I
+python3 "$IMEM_TOOLS/confirm_results.py" --dir "$OUTPUT" --candidate C --incumbent I
 say "confirmation complete: $OUTPUT"

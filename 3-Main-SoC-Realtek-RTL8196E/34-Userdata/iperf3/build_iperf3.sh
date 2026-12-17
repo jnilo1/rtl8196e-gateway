@@ -22,7 +22,8 @@
 #
 # Examples:
 #   ./build_iperf3.sh           # Default version (3.18)
-#   ./build_iperf3.sh 3.17.1    # Specific version
+#   SOURCE_SHA256=<digest> ./build_iperf3.sh 3.17.1   # Specific version, with the
+#                                                     # SHA-256 of its tarball
 #
 # J. Nilo - May 2026
 
@@ -32,6 +33,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 
 VERSION="${1:-3.18}"
+# SHA-256 of the default version's tarball, as ESnet publishes it
+# (iperf-3.18.tar.gz.sha256). Another version: pass SOURCE_SHA256.
+SOURCE_SHA256="${SOURCE_SHA256:-c0618175514331e766522500e20c94bfb293b4424eb27d7207fb427b88d20bab}"
 SOURCE_DIR="${SCRIPT_DIR}/iperf-${VERSION}"
 OUT_BIN="${SCRIPT_DIR}/iperf3"   # installed next to this script and committed
 
@@ -40,6 +44,8 @@ TOOLCHAIN_DIR="${PROJECT_ROOT}/x-tools/mips-lexra-linux-musl"
 if ! command -v mips-lexra-linux-musl-gcc >/dev/null 2>&1; then
     export PATH="${TOOLCHAIN_DIR}/bin:$PATH"
 fi
+. "${PROJECT_ROOT}/lib/lexra_toolchain.sh"; lexra_toolchain_check || exit 1
+. "${PROJECT_ROOT}/lib/fetch_source.sh"
 export CROSS_COMPILE="mips-lexra-linux-musl-"
 export CC="${CROSS_COMPILE}gcc"
 export AR="${CROSS_COMPILE}ar"
@@ -70,8 +76,8 @@ echo ""
 # Download if necessary
 if [ ! -d "${SOURCE_DIR}" ]; then
     echo "==> Downloading iperf-${VERSION}..."
-    wget -qO- "https://downloads.es.net/pub/iperf/iperf-${VERSION}.tar.gz" \
-        | tar xz -C "${SCRIPT_DIR}"
+    fetch_source "https://downloads.es.net/pub/iperf/iperf-${VERSION}.tar.gz" \
+        "${SOURCE_SHA256}" "${SCRIPT_DIR}"
 fi
 
 cd "${SOURCE_DIR}"

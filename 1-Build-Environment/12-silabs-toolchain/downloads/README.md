@@ -15,7 +15,7 @@ To work around it, open each link in a browser and save the file in this
 directory under the name shown above, then run the installer again:
 
 - native: `sudo ./install_deps.sh` (or `12-silabs-toolchain/install_silabs.sh`);
-- Docker: `docker build -t rtl8196e-gateway-builder .`
+- Docker: `./build_docker_image.sh` (from `1-Build-Environment/`)
 
 A file present here is always used instead of the download, so delete it to go
 back to downloading. The archives are not tracked by git (see `.gitignore`), and

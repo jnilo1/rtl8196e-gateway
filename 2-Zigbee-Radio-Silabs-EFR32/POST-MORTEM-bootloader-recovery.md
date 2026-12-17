@@ -84,7 +84,7 @@ resetting the EFR32 from userland on the SoC.
 The EFR32's `nRST` pin is wired to a SoC pin whose mux function lives in
 `PIN_MUX_SEL_2` at physical `0x18000044`. The kernel `rtl8196e-eth` driver
 clears the four "non-LED" fields at probe to release `nRST`
-(`32-Kernel/files-6.18/drivers/net/ethernet/rtl8196e-eth/rtl8196e_hw.c:298-326`).
+(rtl8196e-linux `kernel/files-6.18/drivers/net/ethernet/rtl8196e-eth/rtl8196e_hw.c:298-326`).
 Setting those bits drives `nRST` LOW; clearing releases it.
 
 Empirically validated mask (read live from a running gateway):
@@ -735,7 +735,7 @@ limitation with a brief pointer to this post-mortem.
   bootloader build if the hardware ever supported it.
 - `23-Bootloader-UART-Xmodem/build/config/btl_xmodem_config.h:41` —
   `BTL_XMODEM_IDLE_TIMEOUT = 0` (once-in-menu, stay forever).
-- `3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18/drivers/net/ethernet/rtl8196e-eth/rtl8196e_hw.c:298-326`
+- rtl8196e-linux `kernel/files-6.18/drivers/net/ethernet/rtl8196e-eth/rtl8196e_hw.c:298-326`
   — kernel-side `PIN_MUX_SEL_2` handling that establishes the `nRST` mask.
 - `silabs-tools/lib/python3.12/site-packages/universal_silabs_flasher/gecko_bootloader.py:65,147`
   — USF's bootloader probe regex and the `\n`-as-wake-byte comment.

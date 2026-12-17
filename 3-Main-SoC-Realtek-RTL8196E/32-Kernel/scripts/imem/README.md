@@ -1,8 +1,36 @@
-# RTL8196E I-MEM optimization tools
+# RTL8196E I-MEM placement: the gateway's campaign
 
-These tools implement the bounded I-MEM procedure for a new kernel release.
+The kernel places nothing in the 16 KiB I-MEM window by itself: the gateway
+chooses what goes there, on its own bench, for each pinned point release, and
+ships that choice as a **policy**. The mechanism, the build contract, the
+policy format and the Python tools belong to the platform repository
+rtl8196e-linux, and are documented in its `kernel/imem/README.md`; this
+directory holds the gateway's side.
+
+## Who does what
+
+| | rtl8196e-linux (`PLATFORM_SRC`) | This directory |
+|---|---|---|
+| Mechanism | I-MEM window, relink with local holes, safety gates of the build | — |
+| Formats | policy (`write_policy.py`, `verify_policy.py`), text layout (`text_layout.py`) | the shipped files: `policies/<version>.tsv`, `layouts/<version>/` |
+| Tools | `profile_decode.py`, `select_profile.py`, `weight_curve.py`, `write_policy.py`, `apply_local_holes.py`, `check_local_holes.py`, `scan_dynamic_code.py`, `verify_policy.py`, `text_layout.py`, `propose_text_pads.py`, `confirm_results.py`, `exclude.tsv` | the campaign scripts that drive them: `build_profile_reference.sh`, `capture_profile.sh`, `analyze_captures.sh`, `build_optimized_candidate.sh`, `screen_candidates.sh`, `confirm_candidates.sh` |
+| Measurement | — | captures on the bench gateway, release and paired benches, the RX weight, the promotion decision, the results table below |
+| Build | `kernel/build_kernel.sh` applies whatever policy it is given | `../../build_kernel.sh` passes `policies/` and `layouts/`; a version without a policy builds with an empty window |
+
+Tool names below without a path are the platform's, in `$PLATFORM_SRC/kernel/imem/`.
+
+Before a campaign:
+
+- `PLATFORM_SRC` names the rtl8196e-linux checkout; every script here requires
+  it. A campaign usually runs on a platform commit not yet pinned, so the
+  builds also need `PLATFORM_UNPINNED=1`; no image built that way is shipped.
+- The scripts take the Lexra toolchain on PATH, or else the one in the
+  repository's `x-tools/`, as the build does.
+- The bench gateway runs our firmware, with `iperf3` in `/userdata/usr/bin`.
+
 Generated references, raw profiles, candidates and benchmark results live below
-`imem-work/` and are deliberately ignored by git.
+`imem-work/` and are deliberately ignored by git: archive them (with a
+`SHA256SUMS`) before any `clean` or worktree removal.
 
 The procedure starts from an empty 16 KiB I-MEM window. It does not inherit a
 previous release's function list. The previous production policy is rebuilt on
@@ -61,7 +89,22 @@ bench, and the best of many noisy weights overstates its own gain.
    RX coverage arrives with the first small weight (`csum_partial` enters).
 2. Two candidates only: the tool suggests `0.1` and `0.25` when the step is
    already reached at `0.1`, otherwise the first weight that reaches it and the
-   next one. Produce each manifest with `IMEM_RX_WEIGHT` and `IMEM_MANIFEST`.
+   next one. Produce each manifest with `IMEM_RX_WEIGHT` and `IMEM_MANIFEST`,
+   then build the candidates:
+
+   ```sh
+   for w in 0.1 0.25; do
+     IMEM_RX_WEIGHT=$w IMEM_MANIFEST=imem-work/6.18.68/profile-captures/selection-manifest-w$w.json \
+       scripts/imem/analyze_captures.sh 6.18 imem-work/6.18.68/profile-captures
+   done
+   scripts/imem/screen_candidates.sh build 6.18 \
+     imem-work/6.18.68/profile-captures/selection-manifest-w0.1.json \
+     imem-work/6.18.68/profile-captures/selection-manifest-w0.25.json
+   ```
+
+   Each candidate lands in `imem-work/<version>/w<weight>/`: the hole-invariant
+   check (`build_optimized_candidate.sh`), the policy (`write_policy.py`) and
+   the production image built with it, with their `SHA256SUMS`.
 3. Paired bench in one session, each candidate between two runs of the
    incumbent policy, criterion fixed before the run: TX median no more than
    1 Mbit/s below the incumbent's mean, and at least +1 Mbit/s on TX or RX.
@@ -71,6 +114,10 @@ bench, and the best of many noisy weights overstates its own gain.
    are the previous release's shipped image, and the criterion is
    non-regression only (TX no more than 1 Mbit/s and RX no more than 1 Mbit/s
    below the reference mean; the higher TX wins, then the smaller weight).
+   `screen_candidates.sh bench --reference <image> --output <dir> <gateway>
+   <candidate-dir>...` runs the session (reference, candidate, reference, ...,
+   each from flash and boot, uname and dmesg gates) and writes
+   `<dir>/SUMMARY.tsv`; the criterion is applied by reading it.
 4. A marginal winner (a gain just above 1 Mbit/s) may be confirmed with
    `confirm_candidates.sh` before a release.
 
@@ -149,49 +196,35 @@ at least +0.7 Mbit/s, and the RX lower bound remains above -0.5 Mbit/s.
 
 ## Structural equivalence
 
-Structural equivalence is decided by the tools, not by visual review. The
-local-hole invariant checker verifies selected section sizes, preserved holes,
-code identity and linked I-MEM occupation against the exact reference map. The
-dynamic-code scanner independently rejects any runtime patch site in the I-MEM
-window. A failed check reopens the campaign; it cannot be waived by the
-optimizer.
+Decided by the platform's tools, never by visual review: see "Structural
+equivalence" in the platform's `kernel/imem/README.md`. A failed check reopens
+the campaign; it cannot be waived.
 
 ## Text placement (link-level pads)
 
-Between two point releases the text of the SDRAM-resident hot path shears: a
-few dozen upstream size changes ahead of `net/` in link order move every hot
-function by a different amount, so their I-cache colours (address modulo
-8 KiB on this 2-way, 512-set, 16-byte-line cache) all change at once. On
-6.18.45 → 6.18.51 that alone cost 2.1 Mbit/s TX with identical hot code and an
-identical I-MEM policy (see the 6.18.51 entry of the
-[CHANGELOG](../../../CHANGELOG.md)).
+Between two point releases the hot functions that stay in SDRAM can all change
+I-cache colour at once, because upstream size changes earlier in the link move
+them by different amounts. On 6.18.45 → 6.18.51 that alone cost 2.1 Mbit/s TX
+with identical hot code and an identical I-MEM policy (see the 6.18.51 entry
+of the [CHANGELOG](../../../CHANGELOG.md)). A **text layout** (pad objects,
+never executed) puts them back on chosen colours; the mechanism, the files of a
+layout and the build guard are described in "Text placement" in the
+platform's `kernel/imem/README.md`.
 
-A **text layout** compensates it without touching any function: never-executed
-pad objects (`pad_*.S`, one `.space` in `.text.__text_pad_NNNN`, global symbol,
-kept alive by `-u`) inserted in `obj-y` order ahead of chosen objects so that
-each zone of hot functions lands either on the previous release's colours or
-exactly on its own. Layouts live under `layouts/<KERNEL_VERSION>/`. The
-mechanism is dormant for the pinned releases: only `layouts/6.18.51/` exists,
-so 6.18.66 and 7.3.7 build unpadded. A layout holds:
-
-- `pads.patch` — the pad objects and their Makefile insertions; applied by
-  `build_kernel.sh` after `patches-<line>/` to **production builds only**
-  (it follows the release I-MEM policy: profiling and empty-window builds have
-  another layout and are never padded); roots derived from the patch;
-- `tracked.tsv` — the hot functions whose colours the layout is about, with
-  the intended reference (`6.18.45` restored, `6.18.51` kept);
-- `layout.json` — recorded by `text_layout.py record` from the accepted build:
-  toolchain strings, sha256 of the built `.config` and of `pads.patch`, every
-  pad's address and size, every tracked function's address, a sha256 of the
-  whole address-ordered text sequence (aliases grouped, pads excluded), and
-  the proof that nothing references a pad.
-
-Every production build then runs `text_layout.py verify` after the I-MEM
-relink and **fails** on any drift of those facts — the guard is the build's,
-not CI's: a drift means the benchmarked layout is not the one being shipped.
+The gateway's layouts live under `layouts/<KERNEL_VERSION>/`.
+`layouts/6.18.66/` and `layouts/7.3.9/` hold the same single 7800-byte pad,
+linked right after the Ethernet driver (`drivers/net/pad_eth.S`). Ethernet
+driver 2.25 grew `rtl8196e_main.o` by 252 bytes, which moved the whole
+network stack off its previous colours and cost about 2 Mbit/s TCP TX on a
+paired 6.18.66 bench; driver 2.26, with its second interface off, grew the
+driver's text by another 140 bytes. 252 + 140 + 7800 = 8192 puts every
+function after the driver back on its old colour. The functions inside the driver keep their new
+addresses (GCC orders them by call graph; a pad cannot reach them). On 7.3.9
+the pad also pushes the end of the text past the old window, so the I-MEM
+window moves from 0x80348000 to 0x8034c000, with the same policy.
+`layouts/6.18.51/` is historical.
 `TEXT_LAYOUT_DISABLE=1` builds the unpadded kernel (the comparison baseline);
 `TEXT_LAYOUT_RECORD=1` skips the guard for the build that `record` will read.
-A tree prepared with or without a layout must be rebuilt with `clean` to switch.
 
 Proposing a layout for a new release is `propose_text_pads.py` — a proposal,
 never an acceptance: it compares the two production `vmlinux`, reads the link
@@ -199,7 +232,7 @@ map for object ownership, classifies each zone by its TX/RX sample ratio
 (default: restore the old colours when TX/RX ≥ 2, keep the new ones
 otherwise — the 6.18.51 lesson is that recolouring `csum_partial`, GRO and
 `eth_type_trans` buys TX with RX), and writes `proposal.json` + a candidate
-`pads.patch`. Then: clean build with the patch under `patches-<line>/zz-*.patch`
+`pads.patch`. Then: clean build with the patch under the platform checkout's `kernel/patches-<line>/zz-*.patch` (never committed there)
 and `TEXT_PAD_ROOTS`, `text_layout.py record` (which refuses references into
 pads), colour check, and a paired bench against the unpadded build
 (`bench_history_sweep.sh`, then `confirm_candidates.sh` before shipping).

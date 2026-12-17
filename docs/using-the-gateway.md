@@ -170,7 +170,7 @@ BRIDGE_BIND=127.0.0.1
 
 Restart the bridge and connect through an SSH tunnel. The complete tunnel and
 container recipes are in the
-[UART bridge security guide](../3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/SECURITY.md).
+[UART bridge security guide](https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/SECURITY.md).
 
 ## LED brightness
 

@@ -1,23 +1,31 @@
 # Linux Kernel for RTL8196E (6.18 + 7.3)
 
-This directory contains everything needed to build a modern Linux kernel for the Realtek RTL8196E gateway.
+This directory builds the Linux kernel of the gateway firmware.
+
+The kernel port itself — the Lexra architecture patches, the from-scratch drivers, the
+board devicetrees, the toolchain recipe — lives in its own repository,
+[rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux), shared with other RTL8196E firmwares. The file
+[`platform.pin`](https://github.com/jnilo1/rtl8196e-gateway/blob/main/platform.pin) at the root of this repository names the revision
+this firmware builds from. What stays here belongs to the gateway: its kernel
+configuration, its I-MEM placement, its image format, its benches and its pre-built
+images.
 
 **Two kernel lines** are shipped and selectable with the `KERNEL` environment variable
 (default `6.18`):
 
-| `KERNEL` | Version | Sources |
-|----------|---------|---------|
-| `6.18` *(default)* | [Linux 6.18.66](https://cdn.kernel.org/pub/linux/kernel/v6.x/) — stable 6.18.x LTS family | `patches-6.18/`, `files-6.18/`, `config-6.18-realtek.txt` |
-| `7.3` | [Linux 7.3.7](https://cdn.kernel.org/pub/linux/kernel/v7.x/) | `patches-7.3/`, `files-7.3/`, `config-7.3-realtek.txt` |
+| `KERNEL` | Version | Configuration |
+|----------|---------|---------------|
+| `6.18` *(default)* | [Linux 6.18.66](https://cdn.kernel.org/pub/linux/kernel/v6.x/) — stable 6.18.x LTS family | `config-6.18-realtek.txt` |
+| `7.3` | [Linux 7.3.9](https://cdn.kernel.org/pub/linux/kernel/v7.x/) | `config-7.3-realtek.txt` |
 
-The two lines coexist — each has its own patch/overlay/config triplet and its own pre-built
-images. A Lidl user who sets nothing builds and flashes the `6.18` line exactly as before.
+The two lines coexist, each with its own configuration and its own pre-built images. A
+Lidl user who sets nothing builds and flashes the `6.18` line.
 
 ## Why Linux 6.18?
 
 Linux 6.18 is an **[LTS](https://www.kernel.org/category/releases.html)** release, maintained upstream for several years. It brings a modern kernel surface to the gateway while remaining practical to cross-compile against the project's Lexra MIPS toolchain. Compared to legacy 3.10 / 4.14 / 5.10 lines, 6.18 gives us current driver APIs, recent security hardening defaults, and the in-kernel UART↔TCP bridge (`rtl8196e-uart-bridge`) used for the Zigbee radio path.
 
-The `build_kernel.sh` script pins a specific 6.18.x stable release via `KERNEL_VERSION` and applies our local `patches-6.18/` on top. The patches, overlay and config are keyed on the 6.18 family, not the point version, but a point bump is more than editing `KERNEL_VERSION`: the patches must still apply cleanly, and the I-MEM policy is keyed on the exact point release (`scripts/imem/policies/<KERNEL_VERSION>.tsv`, likewise any text layout under `scripts/imem/layouts/<KERNEL_VERSION>/`). When no policy file matches, the build silently falls back to the historical default I-MEM placement, so a bump must carry over or re-select the policy — see [`scripts/imem/README.md`](scripts/imem/README.md).
+The point release of each line is pinned in the platform's [`kernel/lines.tsv`](https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/lines.tsv). The patches, overlay and config are keyed on the 6.18 family, not the point version, but a point bump is more than editing that table: the patches must still apply cleanly, and the I-MEM policy is keyed on the exact point release (`scripts/imem/policies/<KERNEL_VERSION>.tsv`, likewise any text layout under `scripts/imem/layouts/<KERNEL_VERSION>/`). When no policy file matches, the build leaves the I-MEM window empty (the platform places nothing there by itself), so a bump must carry over or re-select the policy — see [`scripts/imem/README.md`](scripts/imem/README.md).
 
 ## The Porting Challenge
 
@@ -30,20 +38,35 @@ Porting to modern Linux on the RTL8196E (Lexra RLX4181, MIPS-I class) was a **si
 | **Platform code cleanup** | Realtek SDK platform code was heavily tied to old kernel internals. Board support was rewritten around modern devicetree and platform drivers. |
 | **Build system changes** | Successive Kbuild generations moved enough code around that the overlay/patch set had to be regenerated against 6.x. |
 
-The result is a clean, maintainable kernel that can be updated to newer 6.18.x point releases with minimal friction.
+The result is a clean, maintainable kernel that can be updated to newer 6.18.x point releases with minimal friction. What carries over to a new kernel line, and how to debug a port, is the platform's [porting guide](https://github.com/jnilo1/rtl8196e-linux/blob/main/docs/PORTING.md).
 
 ## Contents
 
 | Directory/File | Description |
 |----------------|-------------|
-| [`patches-6.18/`](https://github.com/jnilo1/rtl8196e-gateway/tree/main/3-Main-SoC-Realtek-RTL8196E/32-Kernel/patches-6.18) · `patches-7.3/` | Patches to apply on vanilla Linux 6.18 / 7.3 |
-| [`files-6.18/`](https://github.com/jnilo1/rtl8196e-gateway/tree/main/3-Main-SoC-Realtek-RTL8196E/32-Kernel/files-6.18) · `files-7.3/` | New files to add to the kernel tree (Realtek platform support, custom drivers) |
 | [`config-6.18-realtek.txt`](https://github.com/jnilo1/rtl8196e-gateway/blob/main/3-Main-SoC-Realtek-RTL8196E/32-Kernel/config-6.18-realtek.txt) · `config-7.3-realtek.txt` | Kernel configuration (one per kernel line) |
 | `kernel-img/<board>/kernel-<line>.img` | Pre-built flashable images, one per (board, kernel) pair |
-| [`build_kernel.sh`](https://github.com/jnilo1/rtl8196e-gateway/blob/main/3-Main-SoC-Realtek-RTL8196E/32-Kernel/build_kernel.sh) | Build script |
+| [`build_kernel.sh`](https://github.com/jnilo1/rtl8196e-gateway/blob/main/3-Main-SoC-Realtek-RTL8196E/32-Kernel/build_kernel.sh) | Build script: runs the platform's build with this firmware's settings |
+| [`scripts/imem/`](scripts/imem/README.md) | I-MEM policies and text layouts of the shipped point releases, and the campaign that selects them |
+| [`PERFORMANCE.md`](PERFORMANCE.md) | Ethernet throughput, release by release |
+| In [rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux): [`kernel/patches-<line>/`](https://github.com/jnilo1/rtl8196e-linux/tree/main/kernel/patches-6.18), [`kernel/files-<line>/`](https://github.com/jnilo1/rtl8196e-linux/tree/main/kernel/files-6.18) | Patches on vanilla Linux, and the new files added to the tree (Realtek platform support, custom drivers, devicetrees) |
 | [`tools/`](tools/README.md) | Optional on-gateway kernel diagnostic tools |
 
 ## Building
+
+The build fetches [rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux) at the
+pinned revision by itself, into `.platform/` at the root of this repository (it needs
+`git`; later builds reuse it). It also works from a release archive without `.git`.
+`PLATFORM_URL` fetches from somewhere else (a mirror, a local clone). To build from a
+checkout of your own instead:
+
+```bash
+export PLATFORM_SRC=~/rtl8196e-linux
+```
+
+The build refuses a checkout at another revision than the pinned one, or with
+uncommitted changes (`PLATFORM_UNPINNED=1` lets a developer build one anyway; such an
+image is not a release image).
 
 ```bash
 ./build_kernel.sh [clean|menuconfig|olddefconfig|vmlinux]   # 6.18 / lidl (defaults)
@@ -80,27 +103,31 @@ BOARD=sengled-e39-g8c KERNEL=7.3 ./build_kernel.sh # G4 / 7.3
 
 `BOARD` selects the device tree built into the image. Porting to another RTL8196E
 board means adding an `rtl8196e-<board>.dts`, one Kconfig entry and one Makefile
-line — the recipe is documented in `files-<line>/arch/mips/boot/dts/realtek/Makefile`
-and in the devicetree Kconfig choice (`files-<line>/arch/mips/realtek/Kconfig`).
+line in the platform — the recipe is documented in its
+`kernel/files-<line>/arch/mips/boot/dts/realtek/Makefile` and in the devicetree Kconfig
+choice (`kernel/files-<line>/arch/mips/realtek/Kconfig`).
 
 ### Build process
 
-The script will:
+The script checks the platform checkout and the toolchain, then the platform's build will:
 1. Download the pinned Linux source of the selected line (if not present)
-2. Apply all patches from `patches-<line>/`, then the release's text layout pads when `scripts/imem/layouts/<KERNEL_VERSION>/` exists (none exists for the pinned 6.18.66 and 7.3.7)
-3. Overlay Realtek platform files from `files-<line>/`
-4. Compile the kernel
+2. Apply all patches from the platform's `kernel/patches-<line>/`, then the release's text layout pads when `scripts/imem/layouts/<KERNEL_VERSION>/` exists here (both pinned releases, 6.18.66 and 7.3.9, have one)
+3. Overlay Realtek platform files from the platform's `kernel/files-<line>/`
+4. Compile the kernel with this directory's `config-<line>-realtek.txt`
 5. Apply the exact point release's versioned I-MEM policy, when present
 6. Verify its local holes, SRAM budget and runtime-patching safety
 7. Package the compressed kernel image (zboot) into `kernel-img/<board>/kernel-<line>.img`, ready to flash
 
-The shipped 6.18.66 and 7.3.7 policies live under `scripts/imem/policies/`.
+The shipped 6.18.66 and 7.3.9 policies live under `scripts/imem/policies/`.
 `IMEM_POLICY_DISABLE=1` is an experimental escape hatch and requires a clean build tree;
 normal production builds always apply and verify the matching policy. Without a policy
-file for the exact point release, the build uses the historical default I-MEM placement.
-The selection procedure is documented in [`scripts/imem/README.md`](scripts/imem/README.md).
+file for the exact point release, the I-MEM window stays empty: the platform places
+nothing there by itself. The selection procedure, and the split between this firmware
+and the platform, are documented in [`scripts/imem/README.md`](scripts/imem/README.md).
 
-**Requirements**: [Toolchain](../../1-Build-Environment/README.md) must be built first.
+**Requirements**: [Toolchain](../../1-Build-Environment/README.md) must be built first,
+from the platform's recipe (`1-Build-Environment/build_toolchain.sh`); the build checks
+its fingerprint.
 
 ## Output
 
@@ -133,10 +160,11 @@ The kernel uses the in-tree `arch/mips/boot/compressed/` (zboot) decompressor �
 The kernel platform support traces back to early work by [Gaspare Bruno](https://github.com/ggbruno) on the Realtek target:
 - [ggbruno/openwrt — Realtek branch](https://github.com/ggbruno/openwrt/tree/Realtek/target/linux/realtek)
 
-Those patches (originally for Linux 4.14) were heavily reworked for 5.10, then regenerated against 6.18 as part of the v3.0 rebase.
+Those patches (originally for Linux 4.14) were heavily reworked for 5.10, then regenerated against 6.18 as part of the v3.0 rebase. They are now maintained in rtl8196e-linux, which imported them from release v4.8.2.
 
 ## 🔗 References
 
+- [rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux) — the kernel port this firmware builds from
 - [Linux 6.18 and 7.3](https://kernel.org/)
 - [I-MEM selection and text layout tools](scripts/imem/README.md)
 - [Lexra processors](https://en.wikipedia.org/wiki/Lexra)

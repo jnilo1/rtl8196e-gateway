@@ -15,13 +15,18 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 
 # Configuration
 VERSION="6.6"
+# SHA-256 of ncurses-6.6.tar.gz, whose GNU signature (ncurses-6.6.tar.gz.sig,
+# Thomas E. Dickey's key in the GNU keyring) was checked when it was pinned.
+SOURCE_SHA256="355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11"
 SOURCE_DIR="${SCRIPT_DIR}/ncurses-${VERSION}"
 INSTALL_PREFIX="${SCRIPT_DIR}/ncursesw-install"
 
-# Download if necessary (into script directory)
+# Download if necessary (into script directory), checked before extraction
 if [ ! -d "$SOURCE_DIR" ]; then
     echo "Downloading ncurses-${VERSION}..."
-    wget -qO- https://ftp.gnu.org/gnu/ncurses/ncurses-${VERSION}.tar.gz | tar xz -C "${SCRIPT_DIR}"
+    . "${PROJECT_ROOT}/lib/fetch_source.sh"
+    fetch_source "https://ftp.gnu.org/gnu/ncurses/ncurses-${VERSION}.tar.gz" \
+        "${SOURCE_SHA256}" "${SCRIPT_DIR}"
 fi
 
 # Toolchain
@@ -29,6 +34,7 @@ TOOLCHAIN_DIR="${PROJECT_ROOT}/x-tools/mips-lexra-linux-musl"
 if ! command -v mips-lexra-linux-musl-gcc >/dev/null 2>&1; then
     export PATH="${TOOLCHAIN_DIR}/bin:$PATH"
 fi
+. "${PROJECT_ROOT}/lib/lexra_toolchain.sh"; lexra_toolchain_check || exit 1
 export CROSS_COMPILE="mips-lexra-linux-musl-"
 export CC="${CROSS_COMPILE}gcc"
 export AR="${CROSS_COMPILE}ar"

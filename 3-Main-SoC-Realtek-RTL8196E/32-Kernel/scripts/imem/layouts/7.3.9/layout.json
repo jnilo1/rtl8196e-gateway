@@ -1,0 +1,256 @@
+{
+ "schema": "rtl8196e-text-layout-v1",
+ "kernel_version": "7.3.9",
+ "toolchain": {
+  "gcc": "mips-lexra-linux-musl-gcc (crosstool-NG 1.29.0) 15.2.0",
+  "ld": "GNU ld (crosstool-NG 1.29.0) 2.45.1"
+ },
+ "config_sha256": "f5bf96903cb04d2d5d72c17c761ed120758a7c45d69eb19f5b933278f27c634d",
+ "pads_patch_sha256": "175b356f097dc662577dc0c7fb8d179fdad93704719dd2f6cb658fa37365069a",
+ "iram": "0x8034c000",
+ "pads": [
+  {
+   "symbol": "__text_pad_0000",
+   "addr": "0x801f825c",
+   "size": 7800
+  }
+ ],
+ "tracked": [
+  {
+   "function": "kmalloc_reserve",
+   "addr": "0x8021275c",
+   "colour": 1884,
+   "size": 412
+  },
+  {
+   "function": "skb_checksum",
+   "addr": "0x8021186c",
+   "colour": 6252,
+   "size": 752
+  },
+  {
+   "function": "skb_segment",
+   "addr": "0x80217c3c",
+   "colour": 7228,
+   "size": 3200
+  },
+  {
+   "function": "skb_try_coalesce",
+   "addr": "0x80214108",
+   "colour": 264,
+   "size": 1136
+  },
+  {
+   "function": "ip_route_use_hint",
+   "addr": "0x80268694",
+   "colour": 1684,
+   "size": 348
+  },
+  {
+   "function": "ip_local_deliver",
+   "addr": "0x8026b800",
+   "colour": 6144,
+   "size": 420
+  },
+  {
+   "function": "ip_rcv_finish_core",
+   "addr": "0x8026a76c",
+   "colour": 1900,
+   "size": 1696
+  },
+  {
+   "function": "tcp_sendmsg_locked",
+   "addr": "0x8027f7ac",
+   "colour": 6060,
+   "size": 3432
+  },
+  {
+   "function": "tcp_ack",
+   "addr": "0x8028aae8",
+   "colour": 2792,
+   "size": 5732
+  },
+  {
+   "function": "__tcp_transmit_skb",
+   "addr": "0x802927ac",
+   "colour": 1964,
+   "size": 3416
+  },
+  {
+   "function": "tcp_schedule_loss_probe",
+   "addr": "0x802923ac",
+   "colour": 940,
+   "size": 424
+  },
+  {
+   "function": "tcp_write_xmit",
+   "addr": "0x80294400",
+   "colour": 1024,
+   "size": 4744
+  },
+  {
+   "function": "tcp_add_backlog",
+   "addr": "0x8029c3c0",
+   "colour": 960,
+   "size": 1244
+  },
+  {
+   "function": "tcp_v4_rcv",
+   "addr": "0x8029c89c",
+   "colour": 2204,
+   "size": 2884
+  },
+  {
+   "function": "tcp4_gro_receive",
+   "addr": "0x802a400c",
+   "colour": 12,
+   "size": 1088
+  },
+  {
+   "function": "tcp_gso_segment",
+   "addr": "0x802a3348",
+   "colour": 4936,
+   "size": 1456
+  },
+  {
+   "function": "raw_local_deliver",
+   "addr": "0x802a64f8",
+   "colour": 1272,
+   "size": 612
+  },
+  {
+   "function": "inet_gso_segment",
+   "addr": "0x802b69d4",
+   "colour": 2516,
+   "size": 964
+  },
+  {
+   "function": "fib_validate_source",
+   "addr": "0x802bb9e0",
+   "colour": 6624,
+   "size": 632
+  },
+  {
+   "function": "__alloc_frozen_pages_noprof",
+   "addr": "0x800c3ed0",
+   "colour": 7888,
+   "size": 2548
+  },
+  {
+   "function": "__zone_watermark_ok",
+   "addr": "0x800c2aa4",
+   "colour": 2724,
+   "size": 336
+  },
+  {
+   "function": "get_page_from_freelist",
+   "addr": "0x800c2ccc",
+   "colour": 3276,
+   "size": 2668
+  },
+  {
+   "function": "__page_frag_alloc_align",
+   "addr": "0x800c53e4",
+   "colour": 5092,
+   "size": 492
+  },
+  {
+   "function": "kfree",
+   "addr": "0x800ca274",
+   "colour": 628,
+   "size": 452
+  },
+  {
+   "function": "rtl8196e_poll",
+   "addr": "0x801f50ac",
+   "colour": 4268,
+   "size": 1404
+  },
+  {
+   "function": "rtl8196e_start_xmit",
+   "addr": "0x801f4864",
+   "colour": 2148,
+   "size": 1152
+  },
+  {
+   "function": "__netif_receive_skb_core.constprop.0",
+   "addr": "0x80228444",
+   "colour": 1092,
+   "size": 1496
+  },
+  {
+   "function": "netif_receive_skb_list_internal",
+   "addr": "0x80228db8",
+   "colour": 3512,
+   "size": 540
+  },
+  {
+   "function": "sk_filter_trim_cap",
+   "addr": "0x80242368",
+   "colour": 872,
+   "size": 752
+  },
+  {
+   "function": "dev_gro_receive",
+   "addr": "0x80248710",
+   "colour": 1808,
+   "size": 1628
+  },
+  {
+   "function": "eth_type_trans",
+   "addr": "0x80252c84",
+   "colour": 3204,
+   "size": 408
+  },
+  {
+   "function": "__bzero",
+   "addr": "0x80341500",
+   "colour": 5376,
+   "size": 0
+  },
+  {
+   "function": "rtl8196e_isr",
+   "addr": "0x801f3394",
+   "colour": 5012,
+   "size": 244
+  }
+ ],
+ "sequence_sha256": "1e4c38cb7a352fcc27dc14a5c4edd01fb12a3036cfa715b5bd6486b9b995105d",
+ "sequence_groups": 15605,
+ "vmlinux_sha256": "d3babdafbb4bbf14ecc37552374d7543cdb0c8db6da42203ed2c4306656f7a4f",
+ "intent": {
+  "kmalloc_reserve": "pin-7a8d391",
+  "skb_checksum": "pin-7a8d391",
+  "skb_segment": "pin-7a8d391",
+  "skb_try_coalesce": "pin-7a8d391",
+  "ip_route_use_hint": "pin-7a8d391",
+  "ip_local_deliver": "pin-7a8d391",
+  "ip_rcv_finish_core": "pin-7a8d391",
+  "tcp_sendmsg_locked": "pin-7a8d391",
+  "tcp_ack": "pin-7a8d391",
+  "__tcp_transmit_skb": "pin-7a8d391",
+  "tcp_schedule_loss_probe": "pin-7a8d391",
+  "tcp_write_xmit": "pin-7a8d391",
+  "tcp_add_backlog": "pin-7a8d391",
+  "tcp_v4_rcv": "pin-7a8d391",
+  "tcp4_gro_receive": "pin-7a8d391",
+  "tcp_gso_segment": "pin-7a8d391",
+  "raw_local_deliver": "pin-7a8d391",
+  "inet_gso_segment": "pin-7a8d391",
+  "fib_validate_source": "pin-7a8d391",
+  "__alloc_frozen_pages_noprof": "pin-7a8d391",
+  "__zone_watermark_ok": "pin-7a8d391",
+  "get_page_from_freelist": "pin-7a8d391",
+  "__page_frag_alloc_align": "pin-7a8d391",
+  "kfree": "pin-7a8d391",
+  "rtl8196e_poll": "2.25",
+  "rtl8196e_start_xmit": "2.25",
+  "__netif_receive_skb_core.constprop.0": "pin-7a8d391",
+  "netif_receive_skb_list_internal": "pin-7a8d391",
+  "sk_filter_trim_cap": "pin-7a8d391",
+  "dev_gro_receive": "pin-7a8d391",
+  "eth_type_trans": "pin-7a8d391",
+  "__bzero": "pin-7a8d391",
+  "rtl8196e_isr": "2.25"
+ }
+}

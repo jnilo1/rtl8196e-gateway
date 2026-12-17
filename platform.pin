@@ -1,0 +1,7 @@
+# rtl8196e-linux revision this firmware takes its kernel port and its Lexra
+# toolchain recipe from. lib/platform.sh fetches commit= from url= into
+# .platform/ when PLATFORM_SRC is unset; tag= is the release that commit
+# carries, for readers.
+url=https://github.com/jnilo1/rtl8196e-linux.git
+tag=v1.2.0
+commit=1af484d48b0ec4ba2b91ca2bfb9a13266b5a311e

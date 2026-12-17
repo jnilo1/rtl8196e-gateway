@@ -1,0 +1,19 @@
+--- /dev/null
++++ b/drivers/net/pad_eth.S
+@@ -0,0 +1,6 @@
++	.section .text.__text_pad_0000,"ax",@progbits
++	.globl __text_pad_0000
++	.type __text_pad_0000,@function
++__text_pad_0000:
++	.space 7800
++	.size __text_pad_0000, .-__text_pad_0000
+--- a/drivers/net/Makefile
++++ b/drivers/net/Makefile
+@@ -52,6 +52,7 @@
+ obj-y += dsa/
+ endif
+ obj-$(CONFIG_ETHERNET) += ethernet/
++obj-y += pad_eth.o
+ obj-$(CONFIG_RTL8196E_UART_BRIDGE) += rtl8196e-uart-bridge/
+ obj-$(CONFIG_FDDI) += fddi/
+ obj-$(CONFIG_QCOM_IPA) += ipa/

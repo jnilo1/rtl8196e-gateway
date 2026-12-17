@@ -4,17 +4,23 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# The I-MEM tools (Python) come from the platform repository, rtl8196e-linux,
+# the checkout build_kernel.sh builds from.
+IMEM_TOOLS="${PLATFORM_SRC:?set PLATFORM_SRC to a checkout of rtl8196e-linux}/kernel/imem"
 KERNEL_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+# Same rule as build_kernel.sh: a Lexra toolchain already on PATH wins,
+# otherwise the one in the firmware's x-tools/.
+command -v mips-lexra-linux-musl-nm >/dev/null 2>&1 ||
+    export PATH="${KERNEL_DIR}/../../x-tools/mips-lexra-linux-musl/bin:$PATH"
 KERNEL_LINE="${1:-}"
 
-case "$KERNEL_LINE" in
-    6.18) KERNEL_VERSION=6.18.66 ;;
-    7.3)  KERNEL_VERSION=7.3.7 ;;
-    *)
-        echo "usage: $0 {6.18|7.3}" >&2
-        exit 2
-        ;;
-esac
+# The exact point release of the line comes from the platform's table of lines.
+KERNEL_VERSION="$(awk -F '\t' -v l="$KERNEL_LINE" '!/^#/ && $1 == l {print $2; exit}' \
+    "${PLATFORM_SRC}/kernel/lines.tsv")"
+if [ -z "$KERNEL_LINE" ] || [ -z "$KERNEL_VERSION" ]; then
+    echo "usage: $0 <line>   (a line of ${PLATFORM_SRC}/kernel/lines.tsv)" >&2
+    exit 2
+fi
 
 OUT_DIR="${KERNEL_DIR}/imem-work/${KERNEL_VERSION}/profile-reference"
 BUILD_DIR="${KERNEL_DIR}/linux-${KERNEL_LINE}-imem-profile-rtl8196e"
@@ -54,7 +60,7 @@ if [ "$iram_addr" != "$iram_tail" ]; then
     exit 1
 fi
 
-python3 "${SCRIPT_DIR}/scan_dynamic_code.py" \
+python3 "$IMEM_TOOLS/scan_dynamic_code.py" \
     --reference "$OUT_DIR" --config "$OUT_DIR/config" \
     --cross "${CROSS_COMPILE:-mips-lexra-linux-musl-}" --gate-window
 

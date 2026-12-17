@@ -14,6 +14,9 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 VERSION="${1:-1.0.20260223}"
+# SHA-256 of the default version's tarball, checked against the SHA-512 in
+# Alpine's main/wireguard-tools APKBUILD. Another version: pass SOURCE_SHA256.
+SOURCE_SHA256="${SOURCE_SHA256:-af459827b80bfd31b83b08077f4b5843acb7d18ad9a33a2ef532d3090f291fbf}"
 SOURCE_DIR="${SCRIPT_DIR}/wireguard-tools-${VERSION}"
 INSTALL_BIN="${SCRIPT_DIR}/optional/usr/bin"
 INSTALL_SBIN="${SCRIPT_DIR}/optional/usr/sbin"
@@ -22,6 +25,8 @@ TOOLCHAIN_DIR="${PROJECT_ROOT}/x-tools/mips-lexra-linux-musl"
 if ! command -v mips-lexra-linux-musl-gcc >/dev/null 2>&1; then
     export PATH="${TOOLCHAIN_DIR}/bin:${PATH}"
 fi
+. "${PROJECT_ROOT}/lib/lexra_toolchain.sh"; lexra_toolchain_check || exit 1
+. "${PROJECT_ROOT}/lib/fetch_source.sh"
 export CROSS_COMPILE="mips-lexra-linux-musl-"
 export CC="${CROSS_COMPILE}gcc"
 export AR="${CROSS_COMPILE}ar"
@@ -37,8 +42,8 @@ fi
 
 if [ ! -d "${SOURCE_DIR}" ]; then
     echo "Downloading wireguard-tools-${VERSION}..."
-    wget -qO- "https://git.zx2c4.com/wireguard-tools/snapshot/wireguard-tools-${VERSION}.tar.xz" \
-        | tar xJ -C "${SCRIPT_DIR}"
+    fetch_source "https://git.zx2c4.com/wireguard-tools/snapshot/wireguard-tools-${VERSION}.tar.xz" \
+        "${SOURCE_SHA256}" "${SCRIPT_DIR}"
 fi
 [ -f "${SOURCE_DIR}/src/Makefile" ] || {
     echo "Error: ${SOURCE_DIR} is not a wireguard-tools source tree" >&2

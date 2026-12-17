@@ -6,6 +6,157 @@ rootfs (33-), and userdata (34-).
 
 ---
 
+## [4.9.0] - 2026-12-17
+
+### Kernel — the port moves to its own repository, rtl8196e-linux
+
+The kernel port — the Lexra architecture patches, the custom drivers with their
+documentation, the board devicetrees, the Kconfig fragment and the I-MEM tools — now
+lives in the platform repository rtl8196e-linux, so that other RTL8196E firmwares can
+build on it without carrying this one. It was imported from v4.8.2, unchanged.
+`platform.pin`, at the root of this repository, names the platform revision the
+gateway builds from. The Lexra toolchain recipe lives there too, and only there: the
+gateway builds its toolchain from the pinned platform as well (see
+`1-Build-Environment/CHANGELOG.md`).
+
+What stays here is what belongs to the gateway: `config-6.18-realtek.txt` and
+`config-7.3-realtek.txt`, the I-MEM policies and text layouts and the campaign that
+selects them (`32-Kernel/scripts/imem/`), cvimg, the release stamp, the benches, the
+flash scripts and the pre-built images.
+
+- `32-Kernel/build_kernel.sh` keeps its usage. It fetches rtl8196e-linux at the
+  pinned commit into `.platform/` (with `git`, also from a release archive without
+  `.git`), or builds from a checkout named by `PLATFORM_SRC`, which it refuses if not
+  at the pinned revision unless `PLATFORM_UNPINNED=1` (development only), and runs the platform's build with the gateway's settings. Both kernel
+  lines, 6.18 and 7.3, are built this way.
+- Removed from this tree: `patches-6.18/`, `files-6.18/`, `patches-7.3/`,
+  `files-7.3/`, `lint_patches.sh` and its workflow `kernel-patches.yml` (the platform
+  checks its own patches), `build_kernel_local.sh`, `scripts/extract_patches.sh` and
+  the Python I-MEM tools, which the campaign scripts now take from the platform.
+- `POST-MORTEM-6.18.md` is gone: the platform's `docs/PORTING.md` distils it (and the
+  8250 driver's `DESIGN.md` holds the UART findings); the full account stays in tag
+  v4.8.2. The Ethernet driver's `PERFORMANCE.md` moved the other way, to
+  `32-Kernel/PERFORMANCE.md`: its figures depend on this firmware's configuration and
+  I-MEM policy.
+- The documentation site links the driver documents (UART bridge, watchdog,
+  Ethernet design) in rtl8196e-linux.
+
+The images do not change: built through the platform, the Lidl 6.18 and 7.3 kernels
+disassemble identically to the ones built from this tree before the move, and the
+Lidl 6.18 image built from a release archive without `.git` passed the release bench
+on the development gateway (TCP RX 93.7 Mbit/s, TX median 84.3, stress RX 93.3 with
+no retransmission).
+
+### Kernel — platform 1af484d: optional second Ethernet interface, pad re-recorded
+
+`platform.pin` moves from `409bb0a` to `1af484d` (rtl8196e-linux `main`). The 6.18
+line stays at 6.18.66 and the 7.3 line at 7.3.9.
+
+- From Leon Weber (rtl8196e-linux PR #4): the Ethernet driver (2.26) can create a
+  second interface from an `interface@1` devicetree node, behind
+  `CONFIG_RTL8196E_ETH_MULTI_IFACE` (default off; the gateway leaves it off). With it
+  off, `rtl8196e_ring_rx_poll`, `rtl8196e_start_xmit`, `rtl8196e_isr` and the ring
+  TX functions keep their instructions, and the I-MEM window is unchanged.
+- The driver's text still grows by 140 bytes with the option off, which moved the
+  network stack after it off its colours again: the pad of both layouts drops from
+  7940 to 7800 bytes (252 + 140 + 7800 = 8192), and both layouts are re-recorded.
+  `rtl8196e_poll` and `rtl8196e_start_xmit` move by 24 bytes inside the driver, which
+  no pad can reach.
+- Platform documentation only otherwise: the RLX4181 executes `lwl`/`lwr`/`swl`/`swr`
+  (what it lacks is `ll`/`sc`), and the I-MEM policy example quotes 6.18.66.
+- Images regenerated: lidl × {6.18, 7.3}. The sengled images are not regenerated
+  and will be rebuilt at release.
+- 6.18: paired against the previous shipped image on the development gateway:
+  TCP TX median 84.8 against 85.2 and 83.7, RX 93.8 against 93.7 and 93.4, no
+  retransmission (7 reps per point). 7.3: not benched; every function after the
+  driver is back on its recorded colour, as on 6.18.
+
+### Kernel — platform 409bb0a: no default I-MEM placement, PCIe IRQ, member ports
+
+`platform.pin` moves from `7a8d391` to `409bb0a` (rtl8196e-linux `main`). The 6.18
+line stays at 6.18.66 and the 7.3 line at 7.3.9.
+
+- **The platform no longer places anything in I-MEM by itself.** The `__iram`
+  markers, the five patches that only carried them and the options
+  `CONFIG_RTL8196E_IMEM_DEFAULT_PLACEMENT` and `CONFIG_RTL8196E_IMEM_POC_IRAM` are
+  gone; without a policy the window is empty. The gateway always builds with its
+  policies, which already turned that default off, so nothing moves:
+  `config-6.18-realtek.txt` and `config-7.3-realtek.txt` lose the two stale lines.
+- From Leon Weber (rtl8196e-linux PRs #1-#3): the PCIe interrupt is routed to the IP2
+  cascade (irqchip 1.3); the MIPS DMA cache helpers are exported to modules (no
+  effect without `CONFIG_MODULES`); the Ethernet driver (2.25) brings up every
+  member port. With one member port, as on the Lidl and Sengled boards, the
+  behaviour is unchanged.
+- **Text layouts for both pinned releases** (`scripts/imem/layouts/6.18.66/` and
+  `7.3.9/`). Driver 2.25 grew `rtl8196e_main.o` by 252 bytes, which moved the whole
+  network stack after it: paired against the published v4.8.2 image, 6.18.66 lost
+  2.15 Mbit/s TCP TX (one session, 7 reps per point). One 7940-byte pad after the
+  driver puts every function after it back on its old I-cache colour. The
+  functions inside the driver keep their new addresses. On 7.3.9 the I-MEM window
+  moves from 0x80348000 to 0x8034c000, with the same policy.
+- Images regenerated: lidl × {6.18, 7.3}. The sengled images are not regenerated
+  and will be rebuilt at release.
+- 6.18: the shipped image disassembles identically to the padded candidate benched
+  against v4.8.2 on the development gateway: TCP TX median 84.2 against 84.8 and
+  84.6 for v4.8.2, RX 93.4 against 93.7 and 93.7, no retransmission (7 reps per
+  point). The UDP RX flood figure varies by up to 6 Mbit/s between boots of the same
+  image and did not separate the images.
+- 7.3: the shipped image, paired against the 7.3.9 image built from the previous pin on the
+  development gateway: TCP TX median 83.8 against 82.9 and 85.4, RX 93.8 against
+  93.2 and 93.3, no retransmission (7 reps per point).
+
+### Kernel — Linux 7.3.7 → 7.3.9 on the experimental line
+
+- Image regenerated: lidl × 7.3 (`kernel-img/lidl/kernel-7.3.img`, 1482752 →
+  1486848 bytes). The sengled 7.3 image is not regenerated and will be rebuilt at
+  release.
+- Built with the crosstool-NG 1.29.0 toolchain from the platform's recipe.
+- `uname -r` reads `7.3.9-rtl8196e-v4.8.2` on the development gateway: flash and boot
+  check only (no `WARNING`/`BUG`/`Oops` in dmesg, drivers and services up). The image
+  is **unbenched**.
+- Platform: `net-core-dev.c.patch` refreshed for 7.3.9 — upstream added
+  `napi_timer_start()` right before `napi_complete_done()`, so the hunk that marks the
+  latter `__iram_hotpath` only applied with fuzz; the changed lines are the same.
+- I-MEM: the 7.3.7 policy carried over as `scripts/imem/policies/7.3.9.tsv` and
+  verifies on the new tree (101 sections, 15868/15872 bytes). No text layout.
+- Release bench of the v4.9.0 image (with the later layout and driver 2.26): TCP TX
+  median 83.0, RX 93.0, no retransmission. TX sits 3.6 Mbit/s under the 7.3.7 row of
+  v4.8.1, measured in another session; no paired run separates the kernel bump, the
+  driver changes and the session. The experimental line ships 7.3.9 as built from
+  the pinned sources.
+
+### Rootfs and userdata — every program rebuilt with the platform toolchain
+
+The pre-built programs were still those of earlier releases, built with the previous
+toolchain (a crosstool-NG 1.28.0 snapshot, without the three musl fixes of
+`1-Build-Environment/CHANGELOG.md`). They are statically linked, so the fixes reach
+the gateway only through a rebuild: BusyBox, Dropbear, `boothold`, `s40button`,
+`keepalive`, `linkwatch`, `netwatch`, nano (with its ncurses), `otbr-agent` and
+`ot-ctl`, and the optional `iperf3` and `ethtool`, all rebuilt with the toolchain of
+the pinned platform recipe (crosstool-NG 1.29.0). Program versions and build options
+are unchanged. The bootloader rebuilt with it is identical to the committed
+`boot.bin` for both boards, so it does not change.
+
+### Userdata — ethtool downloads again, and checks what it downloads
+
+`34-Userdata/ethtool/build_ethtool.sh` fetched its tarball from
+mirrors.edge.kernel.org, which no longer carries ethtool (404), straight into `tar`:
+the build failed on "unknown file format". It now downloads from cdn.kernel.org into a
+file, checks it against the `sha256sums.asc` published in the same directory, and
+extracts it only if it matches. The 6.10 sources are those of the previous download;
+the shipped `ethtool` binary is unchanged.
+
+The other userdata programs fetched from the network — iperf3, nano, ncurses and the
+WireGuard tools — were piped from `wget` into `tar` without any check either. Their
+build scripts now go through `lib/fetch_source.sh`: the tarball is downloaded into a
+file and extracted only if its SHA-256 is the one pinned in the script
+(`SOURCE_SHA256`, which a non-default version must supply). Each pinned digest was
+checked against a source independent of the download: ESnet's published
+`iperf-3.18.tar.gz.sha256`, the SHA-512 in Alpine's APKBUILD for nano 9.3 and
+wireguard-tools 1.0.20260223, the GNU signature of ncurses 6.6. Rebuilt from fresh
+downloads, all four build, from sources identical to those previously extracted here;
+the shipped binaries are unchanged.
+
 ## [4.8.2] - 2026-12-14
 
 ### Fixed: the Thread border router restarted from old frame counters and an old child table

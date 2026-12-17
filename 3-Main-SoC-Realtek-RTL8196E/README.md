@@ -148,7 +148,7 @@ normal configuration survives a rootfs or full-system upgrade. Use
 
 The TCP:8888 radio protocol has no application authentication. Keep it on a
 trusted LAN or bind the bridge to loopback and tunnel over SSH; see the
-[security guide](./32-Kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/SECURITY.md).
+[security guide](https://github.com/jnilo1/rtl8196e-linux/blob/main/kernel/files-6.18/drivers/net/rtl8196e-uart-bridge/SECURITY.md).
 
 ## Build from source
 

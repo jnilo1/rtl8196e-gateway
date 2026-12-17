@@ -5,8 +5,11 @@
 #   - Zigbee Radio (Silabs EFR32) — NCP/RCP firmware
 #
 # Usage:
-#   # Build the image (first time ~45 min)
-#   docker build -t rtl8196e-gateway-builder .
+#   # Build the image (first time ~45 min). The Lexra toolchain recipe is the
+#   # platform's (toolchain/ of rtl8196e-linux at the commit in ../platform.pin):
+#   # build_docker_image.sh locates it and passes it as the build context
+#   # "lexra-recipe"; a plain `docker build .` has no such context and fails.
+#   ./build_docker_image.sh
 #
 #   # Run interactive shell
 #   docker run -it --rm -v $(pwd)/..:/workspace rtl8196e-gateway-builder
@@ -45,6 +48,8 @@ RUN dpkg --add-architecture i386 && \
         help2man \
         texinfo \
         libtool-bin \
+        autoconf \
+        automake \
         libncurses5-dev \
         # Compression & archives
         unzip \
@@ -103,33 +108,22 @@ WORKDIR /home/builder
 # ============================================================================
 # Step 3: Install crosstool-ng
 # ============================================================================
-RUN cd /tmp && \
-    wget -q http://crosstool-ng.org/download/crosstool-ng/crosstool-ng-1.28.0.tar.bz2 && \
-    tar xjf crosstool-ng-1.28.0.tar.bz2 && \
-    cd crosstool-ng-1.28.0 && \
-    ./configure --prefix=$HOME/crosstool-ng >/dev/null && \
-    make -j$(nproc) >/dev/null && \
-    make install >/dev/null && \
-    rm -rf /tmp/crosstool-ng*
-
-ENV PATH="/home/builder/crosstool-ng/bin:${PATH}"
+# The recipe comes in as the named build context "lexra-recipe" (see Usage).
+# Its install_crosstool_ng.sh installs the release the recipe pins, tarball
+# checked against crosstool-ng.sha256, into ~/x-tools/crosstool-ng-<version>/,
+# where build_toolchain.sh finds it.
+COPY --from=lexra-recipe --chown=builder:builder . /home/builder/lexra-recipe
+RUN PROJECT_ROOT=/home/builder /home/builder/lexra-recipe/install_crosstool_ng.sh
 
 # ============================================================================
 # Step 4: Build Lexra MIPS toolchain (~30 min)
 # ============================================================================
-COPY --chown=builder:builder 10-lexra-toolchain/crosstool-ng.config /home/builder/toolchain.config
-COPY --chown=builder:builder 10-lexra-toolchain/patches /home/builder/patches
-
-RUN mkdir -p ~/.crosstool-ng/patches && \
-    cp -r /home/builder/patches/* ~/.crosstool-ng/patches/
-
-RUN mkdir -p /tmp/toolchain-build && \
-    cd /tmp/toolchain-build && \
-    cp /home/builder/toolchain.config .config && \
-    (ct-ng build || ct-ng build || ct-ng build) && \
-    rm -rf /tmp/toolchain-build && \
-    rm -rf ~/.crosstool-ng/tarballs && \
-    rm -rf ~/.crosstool-ng/src
+# Same path as a native build: build_toolchain.sh checks the crosstool-NG
+# version, downloads the sources and verifies them (sources.sha512), builds
+# offline from the recipe's own patches, and records the recipe fingerprint
+# in the prefix (see lib/lexra_toolchain.sh).
+RUN PROJECT_ROOT=/home/builder /home/builder/lexra-recipe/build_toolchain.sh && \
+    rm -rf ~/.crosstool-ng
 
 ENV PATH="/home/builder/x-tools/mips-lexra-linux-musl/bin:${PATH}"
 

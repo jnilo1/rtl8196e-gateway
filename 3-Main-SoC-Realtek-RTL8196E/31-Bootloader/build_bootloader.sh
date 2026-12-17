@@ -69,6 +69,7 @@ TOOLCHAIN_DIR="$(find_toolchain || true)"
 if ! command -v ${CROSS_PREFIX}gcc >/dev/null 2>&1 && [ -n "$TOOLCHAIN_DIR" ]; then
     export PATH="${TOOLCHAIN_DIR}/bin:$PATH"
 fi
+. "${PROJECT_ROOT}/lib/lexra_toolchain.sh"; lexra_toolchain_check || exit 1
 export CROSS="${CROSS_PREFIX}"
 
 # --- Locate Realtek tools (cvimg, lzma) ------------------------------------
@@ -89,8 +90,7 @@ if [ -z "$TOOLCHAIN_DIR" ]; then
     echo "Toolchain not found in parent directories (expected x-tools/mips-lexra-linux-musl)"
     echo ""
     echo "Build the toolchain first:"
-    echo "  cd ${PROJECT_ROOT}/1-Build-Environment/10-lexra-toolchain"
-    echo "  ./build_toolchain.sh"
+    echo "  ${PROJECT_ROOT}/1-Build-Environment/build_toolchain.sh"
     exit 1
 fi
 
