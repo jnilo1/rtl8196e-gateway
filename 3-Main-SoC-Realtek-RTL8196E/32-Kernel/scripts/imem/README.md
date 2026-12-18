@@ -288,8 +288,10 @@ transfer and 4.4 % of its RX misses; on hardware, three paired rounds gave
 +4.7, +4.8 and +4.9 Mbit/s TCP TX with RX unchanged. Replaying each linked
 candidate reproduced the search's final counters exactly, and both passed the
 policy, local-hole and runtime-patch checks and the QEMU TCP smoke test. The
-raw traces and reference objects are archived privately. The profile scripts
-below remain as the fallback method.
+search outputs (policies, census, scores, inputs) and the linked-replay checks
+are archived privately; the raw traces and reference builds were not kept, so
+reproducing a campaign means running `run_replay_campaign.sh` again, captures
+included. The profile scripts below remain as the fallback method.
 
 ## Safety invariants
 
