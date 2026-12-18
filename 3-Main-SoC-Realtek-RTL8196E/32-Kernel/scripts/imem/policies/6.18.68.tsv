@@ -1,7 +1,7 @@
 # RTL8196E production I-MEM policy v1
 # Linux 6.18.68; 141 sections; linked occupation 15868/15872 bytes.
 # Selected by fixed-trace QEMU replay on 6.18.68 (I-cache misses, TX + 0.1 x RX);
-# release bench 2026-12-18: TX 87.0, RX 93.8 Mbit/s (6.18.66 shipped: 83.5 / 93.5).
+# release bench 2026-12-18: TX 87.0, RX 93.8 Mbit/s (v4.9.0 6.18.66: 83.7 / 93.7).
 arch/mips/realtek/irq-dispatch.o	.text.plat_irq_dispatch
 arch/mips/kernel/irq.o	.text.do_IRQ
 arch/mips/mm/c-lexra.o	.text.rlx_flush_dcache_fast
