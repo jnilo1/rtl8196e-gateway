@@ -458,17 +458,13 @@ never executed) puts them back on chosen colours; the mechanism, the files of a
 layout and the build guard are described in "Text placement" in the
 platform's `kernel/imem/README.md`.
 
-The gateway's layouts live under `layouts/<KERNEL_VERSION>/`.
-`layouts/6.18.66/` and `layouts/7.3.9/` hold the same single 7800-byte pad,
-linked right after the Ethernet driver (`drivers/net/pad_eth.S`). Ethernet
-driver 2.25 grew `rtl8196e_main.o` by 252 bytes, which moved the whole
-network stack off its previous colours and cost about 2 Mbit/s TCP TX on a
-paired 6.18.66 bench; driver 2.26, with its second interface off, grew the
-driver's text by another 140 bytes. 252 + 140 + 7800 = 8192 puts every
-function after the driver back on its old colour. The functions inside the driver keep their new
-addresses (GCC orders them by call graph; a pad cannot reach them). On 7.3.9
-the pad also pushes the end of the text past the old window, so the I-MEM
-window moves from 0x80348000 to 0x8034c000, with the same policy.
+The gateway's layouts live under `layouts/<KERNEL_VERSION>/`. The pinned
+6.18.68 and 7.3.9 carry none: their I-MEM policies were selected by the
+fixed-trace replay on unpadded text, and that is the text the bench measured.
+A layout for them is a separate experiment, proposed and benched on top of
+the policy. The 6.18.66 and 7.3.9 layouts of v4.9.0 (a single 7800-byte pad
+after the Ethernet driver, putting the network stack back on the colours it
+had before driver 2.25 and 2.26 grew by 252 + 140 bytes) are in that tag.
 `layouts/6.18.51/` is historical.
 `TEXT_LAYOUT_DISABLE=1` builds the unpadded kernel (the comparison baseline);
 `TEXT_LAYOUT_RECORD=1` skips the guard for the build that `record` will read.
