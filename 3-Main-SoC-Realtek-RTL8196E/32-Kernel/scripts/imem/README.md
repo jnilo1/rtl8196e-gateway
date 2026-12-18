@@ -44,6 +44,28 @@ On 7.3.9 a paired session against the previous, profile-selected policy gave
 +4.7, +4.8 and +4.9 Mbit/s TX with RX unchanged (3 rounds). No text layout is
 recorded for either release.
 
+The 2026-12-18 campaigns (three 20-second TX and one RX capture per kernel,
+each from its own boot, RX weight 0.1, unpadded text) scored each release's
+empty window, previous policy and optimized candidate on the same traces.
+Kernel I-cache misses per receiver MiB:
+
+| Placement | TX mean | RX |
+|---|---:|---:|
+| 6.18.68 empty | 277,996 | 213,216 |
+| 6.18.68 optimized (141 sections, 15,868 B) | 153,132 | 135,370 |
+| 7.3.9 empty | 265,138 | 274,007 |
+| 7.3.9 previous policy (101 sections, 15,868 B) | 167,857 | 150,434 |
+| 7.3.9 optimized (141 sections, 15,872 B) | 141,313 | 143,839 |
+
+The 6.18.66 policy needs 15,996 bytes on 6.18.68 and does not fit, so 6.18.68
+has no previous-policy row. On 7.3.9 the candidate saves 15–17 % of the
+previous policy's TX misses on every transfer and 4.4 % of its RX misses.
+Replaying each linked candidate reproduced the search's final counters
+exactly. The search outputs (policies, census, scores, inputs) and the
+linked-replay checks are archived privately; the raw traces and reference
+builds were not kept, so reproducing a campaign means running
+`run_replay_campaign.sh` again, captures included.
+
 ## Method 1 — fixed-trace QEMU replay (preferred)
 
 Record the TCP workload once on an empty-window kernel under QEMU, replay the
