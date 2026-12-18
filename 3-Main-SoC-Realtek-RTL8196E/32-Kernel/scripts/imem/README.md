@@ -36,10 +36,253 @@ The procedure starts from an empty 16 KiB I-MEM window. It does not inherit a
 previous release's function list. The previous production policy is rebuilt on
 the new kernel only as the independent confirmation baseline.
 
+## Fixed-trace QEMU optimization
+
+The preferred way to explore new placements is to record the gateway's workload
+on an empty-window kernel, replay it offline with alternative placements, and
+confirm the resulting selection on hardware. The platform supplies the QEMU
+model, I-cache plugin, replay and ELF placement checks starting with
+[rtl8196e-linux v1.3.0](https://github.com/jnilo1/rtl8196e-linux/tree/v1.3.0).
+See its [QEMU replay guide](https://github.com/jnilo1/rtl8196e-linux/blob/v1.3.0/tests/qemu/icache/README.md)
+for the build and capture interfaces. The gateway owns the TCP workload,
+search objective, candidate policies and hardware validation.
+
+The initial campaign targets Linux 6.18.68 and 7.3.9 independently. Use the same
+method for both lines and repeat it for a new point release, configuration or
+toolchain. The platform release currently being evaluated is v1.3.0. Update
+`platform.pin` as part of the firmware integration after validation.
+
+### 1. Freeze an empty reference for each kernel
+
+Use the gateway's actual kernel configuration, toolchain and board. Record
+platform and gateway revisions (including local changes), the board, compiler,
+configuration, exact point release, workload and emulator version. Keep I-MEM
+support enabled, with zero resident bytes and no text padding. Use disposable
+build directories outside the production image slots.
+
+Run from `32-Kernel/`, with `PLATFORM_SRC` pointing to the tested platform
+release (v1.3.0 for the initial campaign). While evaluating a new platform
+revision before advancing the firmware pin, explicitly enable
+`PLATFORM_UNPINNED=1` for the experimental build.
+
+```sh
+export PLATFORM_SRC="$HOME/rtl8196e-linux"
+export PLATFORM_UNPINNED=1
+work=$(mktemp -d)
+for line in 6.18 7.3; do
+  BOARD=lidl KERNEL="$line" BUILD_ROOT="$work/build" BUILD_TAG=empty \
+    IMEM_POLICY_DISABLE=1 TEXT_LAYOUT_DISABLE=1 VMLINUX_LINK_MAP=1 \
+    ./build_kernel.sh vmlinux
+done
+```
+
+Verify `__iram == __iram_tail` in each `System.map`. Preserve the reference
+ELF, `.config`, `System.map`, `vmlinux.unstripped.map`, object files and hashes.
+The platform's stock QEMU test configuration is useful for smoke tests. The
+performance search must use the gateway reference ELF and its TCP workload.
+
+### 2. Capture and validate the workload
+
+Prepare the firmware-specific QEMU guest environment and isolated TAP network
+with a Linux TCP peer. Use consistent iperf3 payload, direction, duration,
+warm-up and guest settings across captures. Record idle and boot activity,
+multiple TX transfers and RX transfers, and receiver byte counts. Retain the
+user instruction fetches because they also occupy I-cache lines. Use separate
+work directories and traces for the two kernels.
+
+Use the platform's QEMU build and `tests/qemu/icache/build.sh` and run
+`test_replay.py`. The stock `capture.py --trace` with its ping workload is a
+smoke test. `--kernel` accepts a specific reference ELF, and `--out` can select
+a compatible guest initramfs. The default capture uses slirp. For the TCP search
+use the isolated TAP harness in `capture_replay.py` and `isolated_replay.sh`
+(see the automated campaign below).
+Verify that replay of the unmodified empty placement reproduces the live
+plugin's counters exactly, including user accesses and the warmed cache state.
+Keep transfer boundaries and normalize kernel misses by receiver MiB in each
+direction. Reacquire a trace if the workload or reference changes.
+
+### 3. Generate the eligible section pool
+
+Enumerate linked `.text.*` input sections using the object's ELF section table
+and the reference link map. Identify sections by `(object path, section name)`;
+record their address, size and ELF alignment, and match the executed addresses
+in the traces. Include all observable eligible sections, including RX-only
+sections and previous residents. Neither the old I-MEM policy nor the original
+40 tracked function names define the pool. Exclude runtime-patched text,
+explicit `exclude.tsv` entries, unsupported section groups, ambiguous or
+unmovable sections and sections exceeding the budget. Verify relocation with
+`apply_local_holes.py` on object copies and retain the rejection reasons.
+
+The usable budget is **15,872 bytes**, including alignment gaps. Structural
+eligibility precedes the activity filter. The measured Lidl inventories for
+v1.3.0 (GCC 15.2.0) illustrate why the lists are kernel-specific.
+
+| Kernel | Structurally eligible | Unique to line | Old C sections retained |
+|---|---:|---:|---:|
+| 6.18.68 | 14,836 | 674 | 138/138 |
+| 7.3.9 | 15,135 | 973 | 124/138 |
+
+Of the 14,162 common keys, 2,140 changed size. Even a matching section name
+can refer to substantially different code. The old 138-section C policy fits
+6.18.68 at 15,732 bytes, but `prep_compound_page` shrank to a 20-byte wrapper
+and delegates work to `__prep_compound_page`. Generate the new pool from the
+new trace and reference instead of treating the old list as mandatory.
+
+### 4. Search the placement offline
+
+Use the two-way, 512-set, 16-byte-line LRU model supplied by the platform.
+For the initial search use the experimentally tested objective:
+
+```text
+J(S) = mean(TX kernel misses / receiver MiB)
+     + 0.1 * mean(RX kernel misses / receiver MiB)
+```
+
+The RX weight of 0.1 is the starting setting from the 6.18.66 experiment.
+Record it alongside the direction-specific scores and reconsider it based on
+RX performance. It weights miss counts, whereas the older profile method
+weights PC samples. Start with `S` empty, and for each candidate evaluate the
+actual change in the replay objective if its section is moved into I-MEM.
+
+1. Rank positive marginal reductions per additional aligned byte. Add the
+   best fitting section and recompute marginal gains on the affected cache
+   sets. Keep the order and actual aligned occupation.
+2. Refine the greedy solution with additions, removals and exchanges (one
+   for one, two for one and one for two), retaining improvements that fit.
+   Score shortlisted exchanges by replaying their combined effects. The
+   heuristic does not guarantee a global optimum.
+3. Cross-check optimized replay against full sequential replay at representative
+   steps and for the final placement. Evaluate TX and RX separately on further
+   traces, and record variation. Retain the incumbent as a comparison when
+   it can be rebuilt on the same release.
+4. Emit the ordered `object<TAB>section` policy, section census, scores,
+   alignment-aware occupation, objective and search settings. Preserve the
+   trace and reference hashes, plus the selected policy digest.
+
+Use the replay result to rank policies. The model omits hardware refill costs,
+D-cache, DMA, CPU cycle costs and placement-dependent timing feedback. It has
+no calibrated conversion from saved misses to Mbit/s.
+
+### 5. Build and independently verify the candidate
+
+Build with the same configuration, board, source and toolchain using a fresh
+build tag. Keep padding disabled during the placement comparison. Given an
+absolute `policy` path and one of the `line` values above:
+
+```sh
+BOARD=lidl KERNEL="$line" BUILD_ROOT="$work/build" BUILD_TAG=trial \
+  IMEM_POLICY="$policy" TEXT_LAYOUT_DISABLE=1 VMLINUX_LINK_MAP=1 \
+  IMAGE_OUT="$work/candidate-$line.img" ./build_kernel.sh
+```
+
+Check the linked `.imem-policy-report.json`, order, size and alignment of
+all sections, local holes, runtime patch exclusions, window occupation and
+text symbol locations against the empty reference. Replay with the platform's
+`replay.py --candidate` using the exact reference ELF and compatible trace
+format. Compare the linked result to the search prediction. Boot the candidate
+in QEMU, verify networking and perform functional smoke tests. Generate a
+separate candidate for each kernel line.
+
+### 6. Confirm and promote on hardware
+
+Perform the offline work before reserving the bench gateway. Compare each
+candidate with the incumbent rebuilt on the same kernel and configuration,
+if it fits. Include the currently deployed image in the release comparison
+when it differs from that baseline. Follow the quiescing, dmesg and hardware
+counter checks below, and restore the original image after experimental runs.
+Record paired TX and RX receiver rates, retransmissions, driver errors/drops
+and confidence intervals. Check the existing release criteria and use the
+full paired confirmation for uncertain gains. Any text padding is a separate
+experiment with a separate comparison. Promote only the confirmed ordered
+policy to `policies/<exact-version>.tsv` and record results in `PERFORMANCE.md`.
+Build and validate the supported board/kernel combinations before release.
+
+### Reproduction notes and current evidence
+
+The first search used Linux 6.18.66 with 2,609 observed structurally eligible
+sections. Candidate C selected 138 sections occupying 15,872 bytes, including
+59 of the old 89 resident sections. Against the unpadded incumbent U, modelled
+TX misses fell by 14.26–15.20% and RX misses by 1.90–2.75% across the source
+trace means. The four-pair hardware screen found +4.496 Mbit/s TX (95% interval
++3.473 to +5.520) and −0.104 Mbit/s RX (−0.364 to +0.156). Full release
+confirmation and the two new-release searches are pending.
+
+### Run the automated campaign
+
+`run_replay_campaign.sh` orchestrates the empty reference, isolated TCP
+captures (three TX and one RX, each from its own boot), census, greedy and
+exchange search, candidate build, linked-policy replay check and a candidate
+TCP smoke test. The same
+entry point accepts either line. Each campaign uses a new directory, and
+leaves a proposed image for subsequent hardware confirmation. It requires
+`rootlesskit`, `ip`, `tc`, host iperf3, a C++17 compiler with OpenMP and zlib,
+and a working platform QEMU kit with `icache.so` and `icache-replay`.
+Allow substantial scratch disk space for the compressed traces, temporary
+per-set streams and both kernel builds. Use a private, local filesystem.
+
+The gateway production configuration boots a SquashFS rootfs from SPI flash.
+Use a private study flash template or generate one from static Lexra BusyBox
+(with `sh`, `ip`, `mount`, `sleep`, `uname` and the usual basic applets) and
+iperf3 binaries. `build_replay_flash.sh` uses `mksquashfs` and creates a 16 MiB
+QEMU-only image with a Lidl rootfs and no device data. It is never a hardware
+firmware image. Each capture makes its own copy and deletes the copy on
+successful completion.
+
+From `32-Kernel/`, after preparing the platform kit following its QEMU guide:
+
+```sh
+export PLATFORM_SRC="$HOME/rtl8196e-linux"
+export PLATFORM_UNPINNED=1  # while evaluating v1.3.0 before advancing the pin
+export QEMU_KIT="$PLATFORM_SRC/tests/qemu/out"
+export QEMU="$PLATFORM_SRC/tests/qemu/qemu-src/build/qemu-system-mips"
+work=$(mktemp -d)
+scripts/imem/build_replay_flash.sh /path/to/lexra/busybox \
+  /path/to/lexra/iperf3 "$work/flash.bin"
+export STUDY_FLASH="$work/flash.bin"
+scripts/imem/run_replay_campaign.sh 6.18 "$work/6.18"
+scripts/imem/run_replay_campaign.sh 7.3 "$work/7.3"
+```
+
+`REPLAY_SECONDS` (default 20), `REPLAY_THREADS` (default 8), and
+`REPLAY_RX_WEIGHT` (default 0.1) configure exploratory runs. Short transfers
+are useful for validating the pipeline only. For an existing set of captures,
+run `search_replay.py --help` for the explicit reference, kit, TX and RX
+capture arguments; the search accepts any positive number of transfers in
+each direction and validates each reference digest and live counter set.
+The parser supports the platform's RLX1 format, including sections that share
+a cache line. Cache state is retained between boot and transfer and reset
+between independent captures. The search also checks its final counters
+against the platform's sequential replay executable. Output is experimental
+until the linked image is checked and the hardware comparison passes.
+
+The original experimental prototype and its traces remain in the private study archive. The
+refactored engine's full per-set replay reproduced the original measured
+miss counts for the empty, greedy and final C policies on its archived
+continuous stream. This checks counter equivalence; the new capture harness
+uses separate boots per transfer and does not claim to recreate the old
+trace or reproduce its selection under a different workload.
+The gateway automation was smoke-tested with one one-second TX and RX
+capture per kernel on v1.3.0. The independent platform oracle and optimized
+search agreed for both linked candidates. Both booted and completed a TCP
+transfer with the generated QEMU flash.
+
+| Kernel | Observable movable sections | Selected sections | Occupation | TX misses saved vs empty | RX misses saved vs empty |
+|---|---:|---:|---:|---:|---:|
+| 6.18.68 | 2,399 | 138 | 15,868 B | 38.67% | 28.30% |
+| 7.3.9 | 2,439 | 144 | 15,872 B | 40.47% | 42.27% |
+
+These are short functional tests and use the empty placement as comparator.
+The full campaigns and hardware comparisons remain pending. The smoke
+results were obtained with the development gateway configuration and the
+v1.3.0 platform; the raw traces and reference objects are archived privately.
+The existing profile scripts below remain available for hardware-based
+selection and cross-checks.
+
 ## Safety invariants
 
 - Every patch must apply without warning, fuzz or offset.
-- Profiling uses an empty I-MEM window and the in-kernel 250 Hz PC sampler.
+- Use an empty I-MEM window for reference captures. Hardware PC profiling
+  uses the in-kernel 250 Hz sampler.
 - Runtime-patched text (`__jump_table`, `__mcount_loc`, static calls and
   alternatives when present) is excluded from I-MEM.
 - Moving a selected input section leaves an equal-size local hole in `.text`.
@@ -52,7 +295,7 @@ the new kernel only as the independent confirmation baseline.
   checks and the standard 11-run release benchmark pass. A 12-round paired
   comparison is reserved for marginal candidates or causal measurement.
 
-## Campaign outline
+## Hardware profiling campaign (existing method)
 
 Build the empty profiling reference:
 
