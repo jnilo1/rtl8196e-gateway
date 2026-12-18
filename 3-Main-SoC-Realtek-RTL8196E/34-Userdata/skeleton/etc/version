@@ -3,7 +3,7 @@ J. Nilo - 2026-12-17
 ---
 crosstool-NG 1.29.0 (gcc 15.2.0 + binutils 2.45.1)
 musl 1.2.6
-linux 6.18.66
+linux 6.18.68
 busybox 1.38.0
 dropbear 2026.94
 nano 9.3 (ncurses 6.6)

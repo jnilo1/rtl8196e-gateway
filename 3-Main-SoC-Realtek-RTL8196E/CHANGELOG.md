@@ -6,6 +6,45 @@ rootfs (33-), and userdata (34-).
 
 ---
 
+## [Unreleased]
+
+### Kernel — rtl8196e-linux v1.3.0, Linux 6.18.66 → 6.18.68, I-MEM policies from the QEMU replay
+
+`platform.pin` moves from `1af484d` to rtl8196e-linux v1.3.0 (`158f607`): the 6.18
+line at 6.18.68; a devicetree passed by the loader (UHI convention, as QEMU's direct
+boot does) now overrides the built-in one — the Realtek bootloader passes none, so
+the boards boot as before; the QEMU I-cache model, plugin and replay used below.
+Both lines get a new I-MEM policy and lose their text layout.
+
+- I-MEM: both policies are selected by the fixed-trace QEMU replay
+  (`scripts/imem/run_replay_campaign.sh`: kernel I-cache misses per received MiB,
+  TX + 0.1 × RX, on the same traces for every placement of a version).
+  `policies/6.18.68.tsv`: 141 sections, 15868/15872 bytes — the 6.18.66 policy needs
+  15996 bytes on 6.18.68 and no longer fits. `policies/7.3.9.tsv`: 141 sections,
+  15872/15872 bytes, replacing the 7.3.7 policy carried over at the 7.3.9 bump. On
+  the replay traces, the 6.18.68 policy saves 9.8 % of the TX misses of the 6.18.66
+  policy, and the 7.3.9 policy 15–17 % TX and 4.4 % RX of the carried-over one.
+- Text layouts removed: `layouts/6.18.66/` no longer matches a pinned release, and
+  `layouts/7.3.9/` was recorded for the previous policy; both policies were searched
+  and benched on unpadded text. `layouts/6.18.51/` (historical) and
+  `policies/6.18.66.tsv` go too.
+- Images regenerated from the pinned platform: lidl × {6.18, 7.3}. Their text
+  symbols are identical to the images benched below. The sengled images are not
+  regenerated and will be rebuilt at release.
+- Release bench on the development gateway, 2026-12-18 (11 + 11 reps), against the
+  v4.9.0 rows of `PERFORMANCE.md` (another session):
+  - 6.18.68: TCP RX 93.8 (93.6–94.0), TCP TX **87.0** (86.3–88.1, sd 0.47), UDP RX
+    48.4 at 49 % loss, UDP TX 35.1 at 0 % loss; v4.9.0 6.18.66: 93.7 / 83.7.
+  - 7.3.9: TCP RX 93.6 (93.4–94.0), TCP TX **88.7** (87.7–92.8, sd 1.53), UDP RX
+    47.9 at 50 % loss, UDP TX 35.7 at 0 % loss; v4.9.0 7.3.9: 93.0 / 83.0. In a
+    paired session on the same platform, the new policy beat the 7.3.7 policy carried
+    over (both unpadded) by +4.7, +4.8 and +4.9 Mbit/s TX, RX unchanged; the session
+    stopped after 3 of its 12 pre-registered rounds, so it is not a sealed
+    confirmation.
+  - Zero TCP retransmissions, no `WARNING`/`BUG`/`Oops` in dmesg; the TCP-phase
+    `rx_drop` (+42, +43) matches the rig's usual level. The benched images carry the
+    release string `v4.8.2` (same length as `v4.9.0`).
+
 ## [4.9.0] - 2026-12-17
 
 ### Kernel — the port moves to its own repository, rtl8196e-linux
