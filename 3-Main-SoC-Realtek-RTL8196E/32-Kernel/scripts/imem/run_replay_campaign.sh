@@ -49,7 +49,7 @@ cd "$kernel_dir"
 reference_root=$work/build/reference
 candidate_root=$work/build/candidate
 build_args=(BOARD="$board" KERNEL="$line" BUILD_TAG=replay TEXT_LAYOUT_DISABLE=1 VMLINUX_LINK_MAP=1)
-env "${build_args[@]}" BUILD_ROOT="$reference_root" IMEM_POLICY_DISABLE=1 ./build_kernel.sh vmlinux >"$work/reference-build.log" 2>&1
+env "${build_args[@]}" BUILD_ROOT="$reference_root" IMEM_POLICY_DISABLE=1 IMEM_EMPTY=1 ./build_kernel.sh vmlinux >"$work/reference-build.log" 2>&1
 reference=$reference_root/linux-$line-replay-rtl8196e
 captures=()
 for direction in TX TX TX RX; do
