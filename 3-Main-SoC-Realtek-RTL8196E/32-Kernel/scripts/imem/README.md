@@ -1,256 +1,259 @@
 # RTL8196E I-MEM placement: the gateway's campaign
 
-The kernel places nothing in the 16 KiB I-MEM window by itself: the gateway
-chooses what goes there, on its own bench, for each pinned point release, and
-ships that choice as a **policy**. The mechanism, the build contract, the
-policy format and the Python tools belong to the platform repository
-rtl8196e-linux, and are documented in its `kernel/imem/README.md`; this
-directory holds the gateway's side.
+The RTL8196E has a 16 KiB on-chip instruction memory (I-MEM). Code placed there
+never misses the I-cache. Which input sections go there is chosen per exact
+kernel release by this firmware, and recorded as an ordered policy in
+`policies/<KERNEL_VERSION>.tsv`; a production build applies the policy matching
+its pinned point release. Without one, the window stays empty (since
+rtl8196e-linux v1.2.0 the platform places nothing there by itself), which costs
+about 11 Mbit/s of TCP TX (the v4.0.0 → v4.2.0 step in `PERFORMANCE.md`).
 
-## Who does what
+This directory holds the scripts that select and confirm those policies. The
+platform supplies the tools they call: the Python I-MEM tools and
+`exclude.tsv` in `kernel/imem/`, and the QEMU model, I-cache plugin and replay
+in `tests/qemu/`, of the rtl8196e-linux checkout named by `PLATFORM_SRC`, which
+every script here requires. Tool names below without a path are the platform's.
+Work products (references, traces, candidates, bench results) go under
+`32-Kernel/imem-work/` or a scratch directory, which git does not track: archive
+them (with a `SHA256SUMS`) before any `clean` or worktree removal.
 
 | | rtl8196e-linux (`PLATFORM_SRC`) | This directory |
 |---|---|---|
 | Mechanism | I-MEM window, relink with local holes, safety gates of the build | — |
 | Formats | policy (`write_policy.py`, `verify_policy.py`), text layout (`text_layout.py`) | the shipped files: `policies/<version>.tsv`, `layouts/<version>/` |
-| Tools | `profile_decode.py`, `select_profile.py`, `weight_curve.py`, `write_policy.py`, `apply_local_holes.py`, `check_local_holes.py`, `scan_dynamic_code.py`, `verify_policy.py`, `text_layout.py`, `propose_text_pads.py`, `confirm_results.py`, `exclude.tsv` | the campaign scripts that drive them: `build_profile_reference.sh`, `capture_profile.sh`, `analyze_captures.sh`, `build_optimized_candidate.sh`, `screen_candidates.sh`, `confirm_candidates.sh` |
-| Measurement | — | captures on the bench gateway, release and paired benches, the RX weight, the promotion decision, the results table below |
+| QEMU replay | model, I-cache plugin, `replay.py`, `icache-replay` (`tests/qemu/`) | `run_replay_campaign.sh`, `isolated_replay.sh`, `capture_replay.py`, `search_replay.py`, `replay-search/`, `build_replay_flash.sh` |
+| Hardware tools | `profile_decode.py`, `select_profile.py`, `weight_curve.py`, `apply_local_holes.py`, `check_local_holes.py`, `scan_dynamic_code.py`, `propose_text_pads.py`, `confirm_results.py`, `exclude.tsv` | `build_profile_reference.sh`, `capture_profile.sh`, `analyze_captures.sh`, `build_optimized_candidate.sh`, `screen_candidates.sh`, `confirm_candidates.sh` |
+| Measurement | — | captures, release and paired benches, the promotion decision |
 | Build | `kernel/build_kernel.sh` applies whatever policy it is given | `../../build_kernel.sh` passes `policies/` and `layouts/`; a version without a policy builds with an empty window |
 
-Tool names below without a path are the platform's, in `$PLATFORM_SRC/kernel/imem/`.
+A campaign usually runs on a platform commit not yet pinned, so its builds need
+`PLATFORM_UNPINNED=1`; no image built that way is shipped. The scripts take the
+Lexra toolchain on `PATH`, or else the one in the repository's `x-tools/`, as
+the build does. The bench gateway runs this firmware, with `iperf3` in
+`/userdata/usr/bin`.
 
-Before a campaign:
+## Shipped policies
 
-- `PLATFORM_SRC` names the rtl8196e-linux checkout; every script here requires
-  it. A campaign usually runs on a platform commit not yet pinned, so the
-  builds also need `PLATFORM_UNPINNED=1`; no image built that way is shipped.
-- The scripts take the Lexra toolchain on PATH, or else the one in the
-  repository's `x-tools/`, as the build does.
-- The bench gateway runs our firmware, with `iperf3` in `/userdata/usr/bin`.
+| Policy | Sections | Occupation | Selected by | Release bench (TX / RX, Mbit/s) |
+|---|---:|---:|---|---|
+| `6.18.68.tsv` | 141 | 15,868 / 15,872 B | QEMU fixed-trace replay | 87.0 / 93.8 (6.18.66: 83.5 / 93.5) |
+| `7.3.9.tsv` | 141 | 15,872 / 15,872 B | QEMU fixed-trace replay | 88.7 / 93.6 (7.3.7: 86.6 / 93.6) |
 
-Generated references, raw profiles, candidates and benchmark results live below
-`imem-work/` and are deliberately ignored by git: archive them (with a
-`SHA256SUMS`) before any `clean` or worktree removal.
+Both were benched on 2026-12-18 (`3-Main-SoC-Realtek-RTL8196E/CHANGELOG.md`).
+On 7.3.9 a paired session against the previous, profile-selected policy gave
++4.7, +4.8 and +4.9 Mbit/s TX with RX unchanged (3 rounds). No text layout is
+recorded for either release.
 
-The procedure starts from an empty 16 KiB I-MEM window. It does not inherit a
-previous release's function list. The previous production policy is rebuilt on
-the new kernel only as the independent confirmation baseline.
+## Method 1 — fixed-trace QEMU replay (preferred)
 
-## Safety invariants
+Record the TCP workload once on an empty-window kernel under QEMU, replay the
+same trace offline against candidate placements, pick the placement that
+minimizes I-cache misses, then validate it on hardware. Every placement of one
+release is scored on exactly the same instruction stream, so the search is not
+limited by bench noise.
 
-- Every patch must apply without warning, fuzz or offset.
-- Profiling uses an empty I-MEM window and the in-kernel 250 Hz PC sampler.
-- Runtime-patched text (`__jump_table`, `__mcount_loc`, static calls and
-  alternatives when present) is excluded from I-MEM.
-- Moving a selected input section leaves an equal-size local hole in `.text`.
-  The invariant checker compares the candidate against the exact empty-window
-  production link map.
-- Every reboot used for performance testing is followed by a `dmesg` gate and
-  by stopping OTBR, netwatch, button and UART-bridge userland. A surviving
-  process or an armed in-kernel UART bridge aborts the point.
-- Raw selection output becomes a production policy only after structural
-  checks and the standard 11-run release benchmark pass. A 12-round paired
-  comparison is reserved for marginal candidates or causal measurement.
+Objective, in kernel I-cache misses per receiver MiB, on the platform's model of
+the RLX4181 I-cache (2-way, 512 sets, 16-byte lines, LRU):
 
-## Campaign outline
-
-Build the empty profiling reference:
-
-```sh
-scripts/imem/build_profile_reference.sh 6.18
-scripts/imem/build_profile_reference.sh 7.3
+```text
+J(S) = mean(TX misses / MiB) + 0.1 × mean(RX misses / MiB)
 ```
 
-Capture two idle, two TX and two RX profiles with
-`capture_profile.sh`, then decode and solve them with
-`analyze_captures.sh`. By default (`IMEM_RX_WEIGHT=0`) the exact knapsack
-objective is mean net TX samples, but both shipped policies were selected with
-an RX weight (6.18.62: `0.1`, 7.3.3: `0.25`; see the policy headers). The
-bootstrap byte-retention gate must pass before a candidate may be built.
+The model has no refill cost, D-cache, DMA or timing feedback, and no calibrated
+conversion from misses to Mbit/s: it ranks placements, the bench decides.
 
-`IMEM_RX_WEIGHT=<w>` adds RX coverage to that objective, with the RX samples
-rescaled to the TX total, so `w` values one percent of RX coverage at `w`
-percent of TX coverage; `0` (the default) is the TX-only selection.
-`IMEM_MANIFEST=<path>` keeps one manifest per weight when several are compared.
-A TX-only selection leaves the RX-hot code (`csum_partial`, the driver RX poll,
-GRO) out of the window: on 7.2.8 it covered 69 % of TX samples but only 56 % of
-RX samples and cost 3 Mbit/s of TCP RX. The deployed gateways receive far more
-than they send, so RX is not traded away for TX.
+### Requirements
 
-### Choosing the RX weight
+- A platform QEMU kit built per the platform's QEMU guide
+  (`tests/qemu/icache/README.md`): `qemu-system-mips`, `icache.so`,
+  `icache-replay`.
+- An isolated network namespace: `rootlesskit --net=none`, or else util-linux
+  `unshare --user --map-root-user --net` (rootlesskit 1.1.1, on Ubuntu 24.04, has
+  no `none` mode). Either needs unprivileged user namespaces;
+  `run_replay_campaign.sh` probes before building anything.
+- `ip`, `tc`, host `iperf3`, `mksquashfs`, a C++17 compiler with OpenMP and zlib
+  (the search engine in `replay-search/` is compiled per run).
+- Static Lexra builds of BusyBox and iperf3 for the QEMU guest.
+- Several GB of free space on a private local filesystem (compressed traces,
+  per-set streams, two kernel builds); check `df -h` before starting.
 
-The weight is chosen by a fixed rule, not by scanning. Each benched weight costs
-a build and a paired bench, the TX median moves by about 1 Mbit/s from bench to
-bench, and the best of many noisy weights overstates its own gain.
+### Run a campaign
 
-1. Offline curve, no bench: `weight_curve.py <manifest> [--policy <incumbent.tsv>]`
-   re-solves the exact knapsack over a grid of weights and prints the TX and RX
-   coverage of each selection. The curve is a step then a slow tail: most of the
-   RX coverage arrives with the first small weight (`csum_partial` enters).
-2. Two candidates only: the tool suggests `0.1` and `0.25` when the step is
-   already reached at `0.1`, otherwise the first weight that reaches it and the
-   next one. Produce each manifest with `IMEM_RX_WEIGHT` and `IMEM_MANIFEST`,
-   then build the candidates:
-
-   ```sh
-   for w in 0.1 0.25; do
-     IMEM_RX_WEIGHT=$w IMEM_MANIFEST=imem-work/6.18.68/profile-captures/selection-manifest-w$w.json \
-       scripts/imem/analyze_captures.sh 6.18 imem-work/6.18.68/profile-captures
-   done
-   scripts/imem/screen_candidates.sh build 6.18 \
-     imem-work/6.18.68/profile-captures/selection-manifest-w0.1.json \
-     imem-work/6.18.68/profile-captures/selection-manifest-w0.25.json
-   ```
-
-   Each candidate lands in `imem-work/<version>/w<weight>/`: the hole-invariant
-   check (`build_optimized_candidate.sh`), the policy (`write_policy.py`) and
-   the production image built with it, with their `SHA256SUMS`.
-3. Paired bench in one session, each candidate between two runs of the
-   incumbent policy, criterion fixed before the run: TX median no more than
-   1 Mbit/s below the incumbent's mean, and at least +1 Mbit/s on TX or RX.
-   Otherwise the incumbent stays.
-   When the incumbent no longer fits the window on the new release (upstream
-   growth of its sections), there is no incumbent to keep: the reference runs
-   are the previous release's shipped image, and the criterion is
-   non-regression only (TX no more than 1 Mbit/s and RX no more than 1 Mbit/s
-   below the reference mean; the higher TX wins, then the smaller weight).
-   `screen_candidates.sh bench --reference <image> --output <dir> <gateway>
-   <candidate-dir>...` runs the session (reference, candidate, reference, ...,
-   each from flash and boot, uname and dmesg gates) and writes
-   `<dir>/SUMMARY.tsv`; the criterion is applied by reading it.
-4. A marginal winner (a gain just above 1 Mbit/s) may be confirmed with
-   `confirm_candidates.sh` before a release.
-
-Coverage does not predict throughput, especially on 6.18: on 6.18.54, `w = 0.5`
-matched the incumbent's TX coverage and still lost 2.3 Mbit/s of TCP TX against
-it. A policy carried across a line switch can fit the window and pass the
-structural gate yet cost TX: the 7.2.8 policy on 7.3.3 lost 3.2 Mbit/s against
-7.2.8, paired, and the 7.3.3 re-selection recovered it. Results so far:
-
-| Line | Weight | TCP TX | TCP RX | Verdict |
-|---|---:|---:|---:|---|
-| 7.2.8 | 0 | 86.2 | 90.7 | RX regression |
-| 7.2.8 | 0.25 | 86.3 | 93.6 | tie with 0.5 |
-| 7.2.8 | 0.5 | 86.4 | 93.7 | shipped |
-| 6.18.54 | incumbent (6.18.45 selection) | 82.8 | 92.6 | mean of three runs |
-| 6.18.54 | 0.1 | 82.8 | 93.7 | shipped |
-| 6.18.54 | 0.5 | 80.5 | 93.4 | TX regression |
-| 6.18.62 | reference (6.18.54 image) | 83.5 | 93.7 | mean of three runs |
-| 6.18.62 | 0.1 | 83.5 | 93.6 | shipped |
-| 6.18.62 | 0.25 | 83.1 | 93.7 | passes, lower TX |
-| 7.3.3 | carried 7.2.8 policy | 83.7 | 93.8 | TX regression |
-| 7.3.3 | reference (7.2.8 image) | 86.9 | 93.6 | mean of four runs |
-| 7.3.3 | 0.1 | 85.6 | 93.3 | lower TX |
-| 7.3.3 | 0.25 | 86.5 | 93.3 | shipped |
-| 6.18.66 | reference (6.18.62 image) | 84.3 | 93.6 | mean of three runs |
-| 6.18.66 | 0.1 | 85.1 | 93.7 | shipped |
-| 6.18.66 | 0.25 | 83.7 | 93.0 | passes, lower TX |
-| 7.3.7 | reference (7.3.3 image) | 86.1 | 93.4 | mean of three runs |
-| 7.3.7 | 0.1 | 85.1 | 91.0 | RX regression |
-| 7.3.7 | 0.25 | 86.4 | 93.0 | shipped |
-
-Build the production-layout candidate from the resulting manifest:
+From `32-Kernel/`, one new work directory per line:
 
 ```sh
-scripts/imem/build_optimized_candidate.sh 6.18 \
-  imem-work/6.18.54/profile-captures/selection-manifest.json
+export PLATFORM_SRC="$HOME/rtl8196e-linux"
+export QEMU_KIT="$PLATFORM_SRC/tests/qemu/out"
+export QEMU=/path/to/qemu-system-mips
+work=/mnt/scratch/imem-$(date +%Y%m%d)
+scripts/imem/build_replay_flash.sh /path/to/static/busybox /path/to/static/iperf3 "$work-flash.bin"
+export STUDY_FLASH="$work-flash.bin"
+scripts/imem/run_replay_campaign.sh 6.18 "$work/6.18"
+scripts/imem/run_replay_campaign.sh 7.3 "$work/7.3"
 ```
 
-Run the standard release benchmark on the exact candidate. It uses 11 TX and
-11 RX repetitions so each reported median is an observed run. A large-margin
-candidate may take the bounded fast path (a manual rule, not enforced by any
-script) when TX is at least 80 Mbit/s, RX at
-least 90 Mbit/s, retransmissions and hard counters remain zero, and both
-`dmesg` gates pass. The exact policy is then recorded under `policies/` and is
-automatically applied by normal production builds of that kernel release.
+Add `PLATFORM_UNPINNED=1` when the platform checkout is not at `platform.pin`
+(evaluating a platform revision before moving the pin).
 
-For a marginal result, or when a precise causal estimate is wanted, compare the
-candidate (`C`) with the previous production policy rebuilt on the same kernel
-(`I`):
+`run_replay_campaign.sh <line> <new-dir>` chains:
+
+1. **Empty reference** — `build_kernel.sh vmlinux` with `IMEM_POLICY_DISABLE=1
+   IMEM_EMPTY=1 TEXT_LAYOUT_DISABLE=1 VMLINUX_LINK_MAP=1`, the production
+   configuration, board and toolchain, zero resident bytes.
+2. **Captures** — three TX and one RX iperf3 transfers of `REPLAY_SECONDS`
+   (default 20), each from its own boot. `isolated_replay.sh` runs in the
+   empty namespace above with a rate-limited TAP link (98 Mbit/s), never on the
+   LAN, and calls `capture_replay.py`, which records the platform's RLX1
+   trace and checks that replaying the empty placement reproduces the live
+   plugin's counters exactly.
+3. **Search** — `search_replay.py`: census of the movable `.text.*` input
+   sections seen in the traces (structural exclusions: runtime-patched text,
+   `exclude.tsv`, unmovable or oversized sections, checked with
+   `apply_local_holes.py` on object copies), greedy fill by marginal miss
+   reduction per aligned byte, then local exchanges (add, remove, 1↔1, 2↔1,
+   1↔2). The final counters are checked against the platform's sequential
+   replay. `REPLAY_THREADS` (default 8) and `REPLAY_RX_WEIGHT` (default 0.1)
+   tune it. Output: `search/candidate.tsv`, census, scores, `inputs.json`.
+4. **Candidate build and linked replay** — the policy is linked into a real
+   image (`candidate.img`); replaying the linked ELF must give exactly the
+   miss counts the search predicted.
+5. **Smoke test** — the candidate boots under QEMU and completes a TCP transfer.
+
+`build_replay_flash.sh` makes a 16 MiB QEMU-only flash (Lidl partition layout,
+SquashFS rootfs with BusyBox and iperf3, everything else erased). It is never a
+hardware image.
+
+To compare a candidate with the previous policy on the same traces, build the
+previous policy on the campaign's reference tree (`IMEM_POLICY=<old.tsv>
+./build_kernel.sh vmlinux`, same `BUILD_TAG=replay`, its own `BUILD_ROOT`) and
+replay each capture against it with `python3 $PLATFORM_SRC/tests/qemu/icache/replay.py
+<capture> --out $QEMU_KIT --nm <cross>nm --kernel <reference vmlinux> --candidate
+<build tree>`. Replay figures of two kernel versions come from different traces:
+compare them descriptively, never as one experiment.
+
+### Validate on hardware
+
+Do the offline work before reserving the bench gateway.
+
+1. **Production image** — copy the candidate to `policies/<version>.tsv` (with a
+   header: version, sections, occupation, method) and build normally; the
+   build's `verify_policy.py`, local-hole and runtime-patch checks must pass.
+2. **Release bench** — `scripts/bench_release_iperf3.sh` (11 TX + 11 RX reps)
+   from a fresh flash and boot, compared with the previous release's row in
+   `32-Kernel/PERFORMANCE.md`. A TX median 2 Mbit/s or more below it is a
+   regression; RX must stay above 88; retransmissions must be zero.
+3. **Paired confirmation** — for a marginal or uncertain gain,
+   `confirm_candidates.sh` against the previous policy rebuilt on the same
+   kernel, when it still fits (below).
+
+## Paired confirmation
 
 ```sh
 scripts/imem/confirm_candidates.sh \
-  --candidate imem-work/6.18.54/production/candidate/kernel.img \
-  --incumbent imem-work/6.18.54/production/incumbent/kernel.img \
-  --output imem-work/6.18.54/confirmation-run1 \
-  --expect 6.18.54- 192.168.1.88
+  --candidate imem-work/<version>/production/candidate/kernel.img \
+  --incumbent imem-work/<version>/production/incumbent/kernel.img \
+  --output imem-work/<version>/confirmation-run1 \
+  --expect <version>- 192.168.1.88
 ```
 
-This optional confirmation freezes six randomized order draws and their six exact
-reverses before the first point. Each of the 24 points reboots and flashes the
-gateway, flushes host TCP metrics, then records the median of three TX and three
-RX measurements. Aggregate results remain sealed until all points are valid.
+Six randomized order draws and their six exact reverses are frozen before the
+first point (12 rounds, 24 points). Each point flashes and boots the gateway,
+waits 45 s, flushes the host's TCP metrics, then records the median of three TX
+and three RX measurements. Aggregate results stay sealed until all points are
+valid. About 5 minutes per point, 2 hours in all.
 
-Confirmation requires a narrowly scoped host sudoers rule for:
+The flush needs a narrowly scoped sudoers rule on the host, proved before the
+output directory is created or the gateway touched:
 
 ```text
-/bin/ip tcp_metrics flush all
+<user> ALL=(root) NOPASSWD: /bin/ip tcp_metrics flush all
 ```
 
-The harness proves this permission before creating the output directory or
-touching the gateway. It never falls back to a run without the flush.
+`confirm_results.py` performs the one pre-registered paired analysis: CONFIRMED
+needs the 95 % TX interval above zero, mean TX ≥ +0.7 Mbit/s and the RX lower
+bound above −0.5 Mbit/s.
 
-`confirm_results.py` performs the one pre-registered paired analysis. A
-candidate is confirmed only when the 95% TX interval excludes zero, mean TX is
-at least +0.7 Mbit/s, and the RX lower bound remains above -0.5 Mbit/s.
+A round where both images read far below the band (TX < `ENV_TX_FLOOR`, default
+40, or RX < `ENV_RX_FLOOR`, default 60) is a path fault, not a kernel
+difference: it is archived under `env-invalid/` and re-measured in the same
+order, at most `ENV_MAX_REPLAYS` (2) times (rule shared with
+`scripts/bench_history_sweep.sh` through `scripts/bench_env.sh`).
+`test_confirm_env_invalid.sh` checks those boundary cases host-only, with the
+harness's round loop and a stubbed measurement.
 
-## Structural equivalence
+## Safety invariants
 
-Decided by the platform's tools, never by visual review: see "Structural
-equivalence" in the platform's `kernel/imem/README.md`. A failed check reopens
-the campaign; it cannot be waived.
+- Every patch applies without warning, fuzz or offset.
+- References (QEMU traces, hardware profiles) come from an empty I-MEM window.
+- Runtime-patched text (`__jump_table`, `__mcount_loc`, static calls,
+  alternatives) is never placed in I-MEM.
+- Moving a section leaves an equal-size local hole in `.text`, so the rest of
+  the SDRAM text keeps its addresses. The local-hole checker compares the
+  candidate with the exact empty-window link map; the dynamic-code scanner
+  rejects any runtime patch site in the window. A failed check reopens the
+  campaign; it is never waived.
+- Every reboot used for a measurement is followed by a `dmesg` gate and by
+  stopping OTBR, netwatch, button and UART-bridge userland; a surviving process
+  aborts the point. Nobody logs into the gateway during a bench.
+- A policy is shipped only after the structural checks and the release bench.
+
+## Method 2 — hardware PC profiling (fallback)
+
+The method that selected every policy up to 6.18.66 and 7.3.7. It samples the
+program counter at 250 Hz on the gateway itself, so it needs no QEMU, but the
+samples are noisy and coverage does not predict throughput well.
+
+```sh
+scripts/imem/build_profile_reference.sh <line>     # empty-window profiling image
+scripts/imem/capture_profile.sh --expect <version>- --output <capture-dir>   # 2 idle, 2 TX, 2 RX
+scripts/imem/analyze_captures.sh <line> <capture-dir>
+scripts/imem/build_optimized_candidate.sh <line> <selection-manifest.json>
+```
+
+Each script takes the exact version from the platform's `kernel/lines.tsv`.
+`analyze_captures.sh` solves an exact knapsack on mean net TX samples plus
+`IMEM_RX_WEIGHT` × RX samples (rescaled to the TX total); a bootstrap
+byte-retention gate must pass before a candidate is built. `IMEM_MANIFEST`
+keeps one manifest per weight.
+
+### Choosing the RX weight
+
+The weight is chosen by rule, not by scanning: `weight_curve.py` shows the
+coverage curve offline, two weights are benched (by default 0.1 and 0.25),
+each between runs of the incumbent (`screen_candidates.sh build`, then
+`screen_candidates.sh bench`), with the criterion fixed before the run
+(TX no more than 1 Mbit/s below the incumbent's mean, and at least +1 Mbit/s on
+TX or RX; when the incumbent no longer fits, non-regression against the
+previous shipped image). A TX-only selection (weight 0) cost 3 Mbit/s of RX on
+7.2.8; the shipped weights were 0.1 or 0.25, except 0.5 on 7.2.8. The per-release results are
+in the git history of this file and in the CHANGELOG.
 
 ## Text placement (link-level pads)
 
-Between two point releases the hot functions that stay in SDRAM can all change
-I-cache colour at once, because upstream size changes earlier in the link move
-them by different amounts. On 6.18.45 → 6.18.51 that alone cost 2.1 Mbit/s TX
-with identical hot code and an identical I-MEM policy (see the 6.18.51 entry
-of the [CHANGELOG](../../../CHANGELOG.md)). A **text layout** (pad objects,
-never executed) puts them back on chosen colours; the mechanism, the files of a
-layout and the build guard are described in "Text placement" in the
-platform's `kernel/imem/README.md`.
+Between two point releases, upstream size changes ahead of the hot path move
+every SDRAM-resident hot function by a different amount and change its I-cache
+colour (address modulo 8 KiB); on 6.18.45 → 6.18.51 that alone cost 2.1 Mbit/s
+TX with identical code and policy. A text layout compensates with
+never-executed pad objects inserted in link order, so that chosen zones land
+back on known colours.
 
-The gateway's layouts live under `layouts/<KERNEL_VERSION>/`.
-`layouts/6.18.66/` and `layouts/7.3.9/` hold the same single 7800-byte pad,
-linked right after the Ethernet driver (`drivers/net/pad_eth.S`). Ethernet
-driver 2.25 grew `rtl8196e_main.o` by 252 bytes, which moved the whole
-network stack off its previous colours and cost about 2 Mbit/s TCP TX on a
-paired 6.18.66 bench; driver 2.26, with its second interface off, grew the
-driver's text by another 140 bytes. 252 + 140 + 7800 = 8192 puts every
-function after the driver back on its old colour. The functions inside the driver keep their new
-addresses (GCC orders them by call graph; a pad cannot reach them). On 7.3.9
-the pad also pushes the end of the text past the old window, so the I-MEM
-window moves from 0x80348000 to 0x8034c000, with the same policy.
-`layouts/6.18.51/` is historical.
-`TEXT_LAYOUT_DISABLE=1` builds the unpadded kernel (the comparison baseline);
-`TEXT_LAYOUT_RECORD=1` skips the guard for the build that `record` will read.
+A layout lives in `layouts/<KERNEL_VERSION>/`: `pads.patch` (pad objects and
+Makefile insertions, applied to production builds only, after the policy),
+`tracked.tsv` (the hot functions it is about) and `layout.json` (recorded by
+`text_layout.py record`: toolchain, `.config` and patch hashes, pad and tracked
+function addresses, a hash of the text sequence). Every production build of
+that version runs `text_layout.py verify` and fails on any drift.
+`TEXT_LAYOUT_DISABLE=1` builds the unpadded baseline, `TEXT_LAYOUT_RECORD=1`
+skips the guard for the build `record` reads; switching needs a `clean` build.
 
-Proposing a layout for a new release is `propose_text_pads.py` — a proposal,
-never an acceptance: it compares the two production `vmlinux`, reads the link
-map for object ownership, classifies each zone by its TX/RX sample ratio
-(default: restore the old colours when TX/RX ≥ 2, keep the new ones
-otherwise — the 6.18.51 lesson is that recolouring `csum_partial`, GRO and
-`eth_type_trans` buys TX with RX), and writes `proposal.json` + a candidate
-`pads.patch`. Then: clean build with the patch under the platform checkout's `kernel/patches-<line>/zz-*.patch` (never committed there)
-and `TEXT_PAD_ROOTS`, `text_layout.py record` (which refuses references into
-pads), colour check, and a paired bench against the unpadded build
-(`bench_history_sweep.sh`, then `confirm_candidates.sh` before shipping).
-The sweep flags a round where *every* image reads far below the band at once
-(TX < `ENV_TX_FLOOR`, default 40, or RX < `ENV_RX_FLOOR`, default 60) as
-`env-invalid`: a path fault, not a kernel difference. Its rows are tagged in
-`sweep.tsv`, archived in `env-invalid.tsv`, excluded from the analysis, and
-the round is replayed with the same order (at most `ENV_MAX_REPLAYS`, 2).
-`confirm_candidates.sh` applies the same rule (shared `scripts/bench_env.sh`)
-per round of candidate + incumbent: an invalid round is archived under
-`env-invalid/` with its raw logs and dmesg, re-measured in the same order,
-and only the 24 valid points reach `confirm_results.py`, which itself refuses
-any point under the floors recorded in `protocol.txt`. The boundary cases
-(one replay, replays exhausted, a single image under the floor) are covered
-host-only by `test_confirm_env_invalid.sh`, which runs the harness's round
-loop verbatim with a stubbed measurement.
-Intra-object shears (upstream code changed between two hot functions of one
-file) are reported and cannot be padded; leave them.
-
-Known knobs: `--delta-rule weighted|first` (which delta an object with two
-takes), `--group-by delta|object`, `--tx-rx-ratio`, `--min-share`.
+No layout applies to a pinned release: the mechanism is dormant.
+`layouts/6.18.51/` (+1.8 Mbit/s TX paired) is historical; the 6.18.66 and 7.3.9
+layouts (a 7800-byte pad after the Ethernet driver) are in tag v4.9.0. A new one
+starts from
+`propose_text_pads.py` (old and new production `vmlinux`, link map, TX/RX
+profiles; restore old colours for TX-dominant zones, keep the new ones
+elsewhere — recolouring `csum_partial`, GRO or `eth_type_trans` buys TX with
+RX), then a clean build with the patch as the platform checkout's
+`kernel/patches-<line>/zz-*.patch` (never committed there) and
+`TEXT_PAD_ROOTS`, `text_layout.py record`, and a paired bench against the
+unpadded build. Intra-object shears cannot be padded.

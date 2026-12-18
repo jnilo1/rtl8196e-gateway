@@ -23,7 +23,7 @@ this firmware builds from. This directory keeps what belongs to the firmware:
 | `build_kernel.sh` | wrapper: locates the platform at the pinned commit (`lib/platform.sh`), then runs the platform's `kernel/build_kernel.sh` with this firmware's settings |
 | `config-<line>-realtek.txt` | the full kernel configuration of each line |
 | `scripts/imem/policies/`, `scripts/imem/layouts/` | the I-MEM policy and text layout of each pinned point release, chosen on this firmware's bench |
-| `scripts/imem/*.sh` | the I-MEM campaign (reference build, profile capture, candidates, paired confirmation); the Python tools they call are the platform's `kernel/imem/` |
+| `scripts/imem/` | the I-MEM campaign: the fixed-trace QEMU replay (`run_replay_campaign.sh`, the preferred method), the hardware-profiling fallback, the paired confirmation; the tools they call are the platform's `kernel/imem/` and `tests/qemu/` |
 | `PERFORMANCE.md` | Ethernet throughput per release, on this firmware |
 | `scripts/*.sh`, `tools/`, `flash_kernel.sh` | benches, LED/button/watchdog tests, on-gateway diagnostics, flashing |
 | `kernel-img/<board>/kernel-<line>.img` | the shipped images |

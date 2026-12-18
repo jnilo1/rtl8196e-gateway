@@ -126,3 +126,7 @@ gateway.env
 
 # rtl8196e-linux fetched at the pinned commit by 32-Kernel/build_kernel.sh
 .platform/
+
+# Agent tool configuration (skills, settings): kept outside this repository,
+# as the root CLAUDE.md says.
+.claude/

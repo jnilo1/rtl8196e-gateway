@@ -1,7 +1,7 @@
 #!/bin/bash
 # Weighted I-MEM re-selection: build the candidate images, then bench them
 # paired against a reference image in one session (README.md, "Choosing the
-# RX weight", step 3). The I-MEM tools (Python) come from the platform
+# RX weight"). The I-MEM tools (Python) come from the platform
 # repository, rtl8196e-linux, the checkout build_kernel.sh builds from.
 #
 #   screen_candidates.sh build <line> <selection-manifest.json>...

@@ -241,7 +241,7 @@ We deferred until cheaper evidence ruled the question in or out.
 ## The smoking gun: Tuya stock firmware analysis
 
 The 12 MB JFFS2 partition backed up before reflashing the gateway
-(`/home/jnilo/Documents/Backup_Lidl/mtd4.bin`) holds the original Tuya
+(`mtd4.bin`, the maintainer's backup) holds the original Tuya
 userland. Extracted with `jefferson`. Relevant artifacts:
 
 | Path | Purpose |
@@ -741,7 +741,7 @@ limitation with a brief pointer to this post-mortem.
   — USF's bootloader probe regex and the `\n`-as-wake-byte comment.
 - `0-Hardware/datasheet/Tuya TYZS4 datasheet.pdf` — TYZS4 module pin
   table, used to bound which EFR32 GPIOs are even physically accessible.
-- Tuya stock firmware: `/home/jnilo/Documents/Backup_Lidl/mtd4.bin`
+- Tuya stock firmware: the maintainer's backup of the JFFS2 partition, `mtd4.bin`
   (extracted with `jefferson`); see `tyZ3Gw` strings and `def.cfg`.
 - Historical bootloader button-detection code, removed in commit
   `992cfaf` ("bootloader: rewrite for x-tools toolchain, clean boot
