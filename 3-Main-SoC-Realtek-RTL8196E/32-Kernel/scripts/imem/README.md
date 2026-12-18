@@ -47,10 +47,16 @@ See its [QEMU replay guide](https://github.com/jnilo1/rtl8196e-linux/blob/v1.3.0
 for the build and capture interfaces. The gateway owns the TCP workload,
 search objective, candidate policies and hardware validation.
 
-The initial campaign targets Linux 6.18.68 and 7.3.9 independently. Use the same
-method for both lines and repeat it for a new point release, configuration or
-toolchain. The platform release currently being evaluated is v1.3.0. Update
-`platform.pin` as part of the firmware integration after validation.
+The shipped policies of both pinned releases come from this method (campaigns of
+2026-12-18 on platform v1.3.0, release benches in the CHANGELOG):
+
+| Policy | Sections | Occupation | TCP TX / RX (Mbit/s) | Previous shipped image |
+|---|---:|---:|---|---|
+| `policies/6.18.68.tsv` | 141 | 15,868 B | 87.0 / 93.8 | v4.9.0 6.18.66: 83.7 / 93.7 |
+| `policies/7.3.9.tsv` | 141 | 15,872 B | 88.7 / 93.6 | v4.9.0 7.3.9: 83.0 / 93.0 |
+
+Run it independently for each line, and again for a new point release,
+configuration or toolchain.
 
 ### 1. Freeze an empty reference for each kernel
 
@@ -61,17 +67,15 @@ support enabled, with zero resident bytes and no text padding. Use disposable
 build directories outside the production image slots.
 
 Run from `32-Kernel/`, with `PLATFORM_SRC` pointing to the tested platform
-release (v1.3.0 for the initial campaign). While evaluating a new platform
-revision before advancing the firmware pin, explicitly enable
-`PLATFORM_UNPINNED=1` for the experimental build.
+checkout. When it is not at `platform.pin` (a platform revision evaluated
+before the pin moves), the builds also need `PLATFORM_UNPINNED=1`.
 
 ```sh
 export PLATFORM_SRC="$HOME/rtl8196e-linux"
-export PLATFORM_UNPINNED=1
 work=$(mktemp -d)
 for line in 6.18 7.3; do
   BOARD=lidl KERNEL="$line" BUILD_ROOT="$work/build" BUILD_TAG=empty \
-    IMEM_POLICY_DISABLE=1 TEXT_LAYOUT_DISABLE=1 VMLINUX_LINK_MAP=1 \
+    IMEM_POLICY_DISABLE=1 IMEM_EMPTY=1 TEXT_LAYOUT_DISABLE=1 VMLINUX_LINK_MAP=1 \
     ./build_kernel.sh vmlinux
 done
 ```
@@ -204,8 +208,8 @@ sections. Candidate C selected 138 sections occupying 15,872 bytes, including
 59 of the old 89 resident sections. Against the unpadded incumbent U, modelled
 TX misses fell by 14.26–15.20% and RX misses by 1.90–2.75% across the source
 trace means. The four-pair hardware screen found +4.496 Mbit/s TX (95% interval
-+3.473 to +5.520) and −0.104 Mbit/s RX (−0.364 to +0.156). Full release
-confirmation and the two new-release searches are pending.
++3.473 to +5.520) and −0.104 Mbit/s RX (−0.364 to +0.156). It was not shipped:
+6.18 moved to 6.18.68, searched with the automated campaign below.
 
 ### Run the automated campaign
 
@@ -236,7 +240,7 @@ From `32-Kernel/`, after preparing the platform kit following its QEMU guide:
 
 ```sh
 export PLATFORM_SRC="$HOME/rtl8196e-linux"
-export PLATFORM_UNPINNED=1  # while evaluating v1.3.0 before advancing the pin
+# export PLATFORM_UNPINNED=1  # only when PLATFORM_SRC is not at platform.pin
 export QEMU_KIT="$PLATFORM_SRC/tests/qemu/out"
 export QEMU="$PLATFORM_SRC/tests/qemu/qemu-src/build/qemu-system-mips"
 work=$(mktemp -d)
@@ -265,22 +269,27 @@ miss counts for the empty, greedy and final C policies on its archived
 continuous stream. This checks counter equivalence; the new capture harness
 uses separate boots per transfer and does not claim to recreate the old
 trace or reproduce its selection under a different workload.
-The gateway automation was smoke-tested with one one-second TX and RX
-capture per kernel on v1.3.0. The independent platform oracle and optimized
-search agreed for both linked candidates. Both booted and completed a TCP
-transfer with the generated QEMU flash.
+The 2026-12-18 campaigns (three 20-second TX and one RX capture per kernel,
+each from its own boot, RX weight 0.1, unpadded text) compared each new
+release's empty window, previous policy and optimized candidate on the same
+traces. Kernel I-cache misses per receiver MiB:
 
-| Kernel | Observable movable sections | Selected sections | Occupation | TX misses saved vs empty | RX misses saved vs empty |
-|---|---:|---:|---:|---:|---:|
-| 6.18.68 | 2,399 | 138 | 15,868 B | 38.67% | 28.30% |
-| 7.3.9 | 2,439 | 144 | 15,872 B | 40.47% | 42.27% |
+| Placement | TX mean | RX |
+|---|---:|---:|
+| 6.18.68 empty | 277,996 | 213,216 |
+| 6.18.68 optimized (141 sections, 15,868 B) | 153,132 | 135,370 |
+| 7.3.9 empty | 265,138 | 274,007 |
+| 7.3.9 previous policy (101 sections, 15,868 B) | 167,857 | 150,434 |
+| 7.3.9 optimized (141 sections, 15,872 B) | 141,313 | 143,839 |
 
-These are short functional tests and use the empty placement as comparator.
-The full campaigns and hardware comparisons remain pending. The smoke
-results were obtained with the development gateway configuration and the
-v1.3.0 platform; the raw traces and reference objects are archived privately.
-The existing profile scripts below remain available for hardware-based
-selection and cross-checks.
+The 6.18.66 policy needs 15,996 bytes on 6.18.68 and does not fit. On 7.3.9
+the candidate saves 15–17 % of the previous policy's TX misses on every
+transfer and 4.4 % of its RX misses; on hardware, three paired rounds gave
++4.7, +4.8 and +4.9 Mbit/s TCP TX with RX unchanged. Replaying each linked
+candidate reproduced the search's final counters exactly, and both passed the
+policy, local-hole and runtime-patch checks and the QEMU TCP smoke test. The
+raw traces and reference objects are archived privately. The profile scripts
+below remain as the fallback method.
 
 ## Safety invariants
 
@@ -299,7 +308,7 @@ selection and cross-checks.
   checks and the standard 11-run release benchmark pass. A 12-round paired
   comparison is reserved for marginal candidates or causal measurement.
 
-## Hardware profiling campaign (existing method)
+## Hardware profiling campaign (fallback method)
 
 Build the empty profiling reference:
 
@@ -311,8 +320,8 @@ scripts/imem/build_profile_reference.sh 7.3
 Capture two idle, two TX and two RX profiles with
 `capture_profile.sh`, then decode and solve them with
 `analyze_captures.sh`. By default (`IMEM_RX_WEIGHT=0`) the exact knapsack
-objective is mean net TX samples, but both shipped policies were selected with
-an RX weight (6.18.62: `0.1`, 7.3.3: `0.25`; see the policy headers). The
+objective is mean net TX samples, but every policy this method shipped was selected with
+an RX weight (6.18.62 and 6.18.66: `0.1`, 7.3.3 and 7.3.7: `0.25`). The
 bootstrap byte-retention gate must pass before a candidate may be built.
 
 `IMEM_RX_WEIGHT=<w>` adds RX coverage to that objective, with the RX samples
@@ -459,17 +468,12 @@ layout and the build guard are described in "Text placement" in the
 platform's `kernel/imem/README.md`.
 
 The gateway's layouts live under `layouts/<KERNEL_VERSION>/`.
-`layouts/6.18.66/` and `layouts/7.3.9/` hold the same single 7800-byte pad,
-linked right after the Ethernet driver (`drivers/net/pad_eth.S`). Ethernet
-driver 2.25 grew `rtl8196e_main.o` by 252 bytes, which moved the whole
-network stack off its previous colours and cost about 2 Mbit/s TCP TX on a
-paired 6.18.66 bench; driver 2.26, with its second interface off, grew the
-driver's text by another 140 bytes. 252 + 140 + 7800 = 8192 puts every
-function after the driver back on its old colour. The functions inside the driver keep their new
-addresses (GCC orders them by call graph; a pad cannot reach them). On 7.3.9
-the pad also pushes the end of the text past the old window, so the I-MEM
-window moves from 0x80348000 to 0x8034c000, with the same policy.
-`layouts/6.18.51/` is historical.
+No layout is recorded for the pinned 6.18.68 and 7.3.9: their policies were
+searched and benched on unpadded text, and the replay already scores the real
+addresses of the SDRAM-resident code. The last layouts, for 6.18.66 and 7.3.9
+with the previous policies (one 7800-byte pad after the Ethernet driver,
+restoring the network stack's colours after driver 2.25 and 2.26 grew), are in
+the v4.9.0 tree.
 `TEXT_LAYOUT_DISABLE=1` builds the unpadded kernel (the comparison baseline);
 `TEXT_LAYOUT_RECORD=1` skips the guard for the build that `record` will read.
 
