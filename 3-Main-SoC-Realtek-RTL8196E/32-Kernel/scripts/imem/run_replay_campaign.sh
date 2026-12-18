@@ -26,6 +26,21 @@ rx_weight=${REPLAY_RX_WEIGHT:-0.1}
 board=${BOARD:-lidl}
 # Only the Lidl single-port workload has been characterized in this harness.
 [[ $board == lidl ]] || { echo "The QEMU TCP harness requires BOARD=lidl" >&2; exit 2; }
+# Captures run in a new, empty network namespace, never on the LAN. Use
+# rootlesskit --net=none where it exists; rootlesskit 1.1.1 (Ubuntu 24.04)
+# has no "none" network mode, so fall back to util-linux unshare. Probe
+# before building anything: the namespace must also grant CAP_NET_ADMIN,
+# which a host restricting unprivileged user namespaces denies.
+probe=(ip link set lo up)
+if command -v rootlesskit >/dev/null && rootlesskit --net=none "${probe[@]}" 2>/dev/null; then
+    isolate=(rootlesskit --net=none)
+elif unshare --user --map-root-user --net "${probe[@]}" 2>/dev/null; then
+    isolate=(unshare --user --map-root-user --net)
+else
+    echo "Cannot create an isolated network namespace with rootlesskit --net=none or unshare." >&2
+    echo "Check that unprivileged user namespaces are allowed on this host." >&2
+    exit 2
+fi
 umask 077
 mkdir "$work"
 mkdir "$work/build"
@@ -41,7 +56,7 @@ for direction in TX TX TX RX; do
     i=${#captures[@]}
     # Count prior option/path pairs rather than relying on a version-specific trace index.
     dest=$work/transfer-$((i/2))-$direction
-    rootlesskit --net=none bash "$scripts/isolated_replay.sh" --platform "$platform" --kit "$kit" \
+    "${isolate[@]}" bash "$scripts/isolated_replay.sh" --platform "$platform" --kit "$kit" \
         --kernel "$reference/vmlinux" --qemu "$qemu" --flash "$flash" --nm "${cross}nm" \
         --direction "$direction" --seconds "$seconds" --out "$dest"
     if [[ $direction == TX ]]; then captures+=(--tx "$dest"); else captures+=(--rx "$dest"); fi
@@ -68,7 +83,7 @@ for i,capture in enumerate(meta['captures']):
     if report['candidate']['k_miss']!=int(last[f'misses{i}']):
         raise SystemExit(f"linked replay mismatch: {capture['directory']}")
 PY
-rootlesskit --net=none bash "$scripts/isolated_replay.sh" --platform "$platform" --kit "$kit" \
+"${isolate[@]}" bash "$scripts/isolated_replay.sh" --platform "$platform" --kit "$kit" \
     --kernel "$candidate/vmlinux" --qemu "$qemu" --flash "$flash" --nm "${cross}nm" \
     --direction TX --seconds 1 --functional-only --out "$work/candidate-smoke"
 printf 'Candidate image: %s\nPolicy: %s\nHardware confirmation pending.\n' "$work/candidate.img" "$work/search/candidate.tsv"

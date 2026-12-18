@@ -215,8 +215,12 @@ exchange search, candidate build, linked-policy replay check and a candidate
 TCP smoke test. The same
 entry point accepts either line. Each campaign uses a new directory, and
 leaves a proposed image for subsequent hardware confirmation. It requires
-`rootlesskit`, `ip`, `tc`, host iperf3, a C++17 compiler with OpenMP and zlib,
-and a working platform QEMU kit with `icache.so` and `icache-replay`.
+`ip`, `tc`, host iperf3, a C++17 compiler with OpenMP and zlib, and a working
+platform QEMU kit with `icache.so` and `icache-replay`. Captures run in an
+empty network namespace, created with `rootlesskit --net=none` or, where
+rootlesskit lacks that mode (1.1.1 in Ubuntu 24.04) or is absent, with
+util-linux `unshare --user --map-root-user --net`. Either way the host must
+allow unprivileged user namespaces; the script checks this before building.
 Allow substantial scratch disk space for the compressed traces, temporary
 per-set streams and both kernel builds. Use a private, local filesystem.
 
