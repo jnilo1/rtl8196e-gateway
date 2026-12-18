@@ -55,7 +55,7 @@ if [ -z "$CVIMG" ] && [ -f "${BUILD_ENV}/cvimg/cvimg.c" ]; then
 fi
 
 # ── This firmware's settings ──────────────────────────────────────────────
-# Release stamp: `uname -r` reads e.g. 6.18.66-rtl8196e-v4.9.0, so the kernel
+# Release stamp: `uname -r` reads e.g. 6.18.68-rtl8196e-v4.9.1, so the kernel
 # partition self-identifies after a kernel-only reflash.
 FW_VERSION="$(head -n1 "${SCRIPT_DIR}/../VERSION" 2>/dev/null)"
 export KERNEL BOARD CVIMG

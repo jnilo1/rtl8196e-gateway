@@ -6,7 +6,7 @@ rootfs (33-), and userdata (34-).
 
 ---
 
-## [Unreleased]
+## [4.9.1] - 2026-12-18
 
 ### Kernel — rtl8196e-linux v1.3.0, Linux 6.18.66 → 6.18.68 on the production line, new I-MEM policies on both lines
 
@@ -24,8 +24,7 @@ rootfs (33-), and userdata (34-).
 - No text layout on either line: the 6.18.66 and 7.3.9 layouts are removed. The new
   policies were selected and benched on unpadded text, and the 7.3.9 layout was
   recorded for the previous policy.
-- Images regenerated from the pinned platform: lidl × {6.18, 7.3}. The sengled images
-  are not regenerated and will be rebuilt at release.
+- Images regenerated from the pinned platform: {lidl, sengled-e39-g8c} × {6.18, 7.3}.
 - Bench, development gateway, 2026-12-18, release bench (11 + 11 reps), medians,
   measured on images built from the same platform revision with the same policies and
   no layout (only the release string differs from the committed images):

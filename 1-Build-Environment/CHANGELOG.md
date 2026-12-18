@@ -4,7 +4,7 @@ All notable changes to the build environment and the Lexra MIPS cross-toolchain
 are documented here. This covers `1-Build-Environment/` in its entirety:
 `install_deps.sh`, `Dockerfile`, the Lexra toolchain build, the Realtek tools in
 `11-realtek-tools/`, and the Silabs tools installer in `12-silabs-toolchain/`.
-Until the [Unreleased] section the toolchain recipe was `10-lexra-toolchain/`; it
+Until the [4.9.0] section the toolchain recipe was `10-lexra-toolchain/`; it
 now lives in the platform repository rtl8196e-linux (`toolchain/`), whose history
 continues there.
 
@@ -17,7 +17,7 @@ Toolchain component versions at each release:
 | v2.0.0 | 1.26.0 | 2.34 | 8.5.0 | 1.2.5 | 5.10.240 |
 | v2.1.6 | 1.26.0 | 2.34 | 8.5.0 | 1.2.5 | 5.10.240 |
 | **v3.0.0** | **1.28.0** | **2.45.1** | **15.2.0** | **1.2.6** | **6.16** |
-| Unreleased | **1.29.0** | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
+| v4.9.0 | **1.29.0** | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
 
 v0 was a teardown-and-docs-only snapshot — no toolchain in the tree yet. The
 toolchain entered the repository at v1.0.0 and was frozen on the GCC 8 /
@@ -33,7 +33,7 @@ here so the next one starts from a date instead of from scratch.
 | Reviewed | Alpine edge then | Verdict |
 |---|---|---|
 | 2026-09-03 | binutils 2.45.1-r1, GCC 15.2.0-r9, musl 1.2.6-r3 | No rebase. No upstream version moved since the v3.0.0 rebase. |
-| 2026-12-15 | binutils 2.45.1-r1, GCC 15.2.0-r9, musl 1.2.6-r7 | No version moved. Three musl patches taken (popen race, `fstatat` NULL path, CVE-2026-107891); see [Unreleased]. |
+| 2026-12-15 | binutils 2.45.1-r1, GCC 15.2.0-r9, musl 1.2.6-r7 | No version moved. Three musl patches taken (popen race, `fstatat` NULL path, CVE-2026-107891); see [4.9.0]. |
 
 Detail for 2026-09-03: binutils had no aports commit since 2025-11-22; the
 eight GCC commits were all Alpine packaging (the `libgcc` / `libgcc-static`

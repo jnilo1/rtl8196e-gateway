@@ -22,7 +22,8 @@ live in the driver's performance archive.
 | v4.7.0 | 6.18.54 | 93.3 Mbit/s (93.1–93.8) | 82.6 Mbit/s (80.2–84.6) | 41.9 Mbit/s, 56% loss | 36.2 Mbit/s, 0% loss |
 | v4.8.0 | 6.18.62 | 93.8 Mbit/s (93.1–93.9) | 83.7 Mbit/s (82.5–84.5) | 44.2 Mbit/s, 54% loss | 36.6 Mbit/s, 0% loss |
 | v4.8.1 | 6.18.66 | 93.5 Mbit/s (93.0–93.8) | 83.5 Mbit/s (81.6–85.1) | 47.3 Mbit/s, 51% loss | 35.9 Mbit/s, 0% loss |
-| v4.9.0 | 6.18.66 | **93.7 Mbit/s (93.2–93.9)** | **83.7 Mbit/s (81.1–86.1)** | **43.9 Mbit/s, 54% loss** | **34.9 Mbit/s, 0% loss** |
+| v4.9.0 | 6.18.66 | 93.7 Mbit/s (93.2–93.9) | 83.7 Mbit/s (81.1–86.1) | 43.9 Mbit/s, 54% loss | 34.9 Mbit/s, 0% loss |
+| v4.9.1 | 6.18.68 | **93.8 Mbit/s (93.6–94.0)** | **87.0 Mbit/s (86.3–88.1)** | **48.4 Mbit/s, 49% loss** | **35.1 Mbit/s, 0% loss** |
 
 Notes:
 - v3.10.0, v4.0.0 and v4.2.0 were re-measured on the same day (2026-08-22) on the
@@ -51,6 +52,10 @@ Notes:
   2026-12-17 it gave 84.8 TX / 93.8 RX (7 reps) paired against the previous
   development image (driver 2.25, 85.2 / 93.7 and 83.7 / 93.4 around it), which
   had itself given 84.2 / 93.4 against 84.8 / 93.7 and 84.6 / 93.7 for v4.8.2.
+- The v4.9.1 row (2026-12-18) is 6.18.68 with an I-MEM policy selected by the
+  fixed-trace QEMU replay (TX + 0.1 × RX) and no text layout. It was measured on an
+  image whose text is byte-identical to the committed one (only the release string
+  in `.data` differs).
 
 ## Development line (Linux 7.x, experimental)
 
@@ -63,7 +68,8 @@ Notes:
 | v4.7.0 | 7.2.8 | 93.7 Mbit/s (92.8–93.9) | 86.3 Mbit/s (85.1–87.0) | 43.3 Mbit/s, 55% loss | 36.2 Mbit/s, 0% loss |
 | v4.8.0 | 7.3.3 | 93.2 Mbit/s (92.6–93.7) | 86.1 Mbit/s (83.6–87.7) | 46.2 Mbit/s, 52% loss | 36.6 Mbit/s, 0% loss |
 | v4.8.1 | 7.3.7 | 93.6 Mbit/s (91.7–93.7) | 86.6 Mbit/s (85.3–87.7) | 42.2 Mbit/s, 56% loss | 35.9 Mbit/s, 0% loss |
-| v4.9.0 | 7.3.9 | **93.0 Mbit/s (91.3–93.6)** | **83.0 Mbit/s (82.1–85.0)** | **40.3 Mbit/s, 58% loss** | **37.2 Mbit/s, 0% loss** |
+| v4.9.0 | 7.3.9 | 93.0 Mbit/s (91.3–93.6) | 83.0 Mbit/s (82.1–85.0) | 40.3 Mbit/s, 58% loss | 37.2 Mbit/s, 0% loss |
+| v4.9.1 | 7.3.9 | **93.6 Mbit/s (93.4–94.0)** | **88.7 Mbit/s (87.7–92.8)** | **47.9 Mbit/s, 50% loss** | **35.7 Mbit/s, 0% loss** |
 
 Notes:
 - ⁽¹⁾ 7.1.3 (2026-07-17) and 7.1.7 (2026-08-08): 3 RX reps and 10 TX reps of 30 s,
@@ -87,6 +93,11 @@ Notes:
   never benched against 7.3.7; its TX median sits 3.6 Mbit/s under the v4.8.1 row,
   a gap no paired run has yet split between the kernel bump, the driver changes
   and the session.
+- The v4.9.1 row (7.3.9, 2026-12-18) carries a policy selected on 7.3.9 by the
+  fixed-trace QEMU replay and no text layout, measured on an image with the same
+  text as the committed one. In a paired session the new policy beat the 7.3.7
+  policy by +4.7, +4.8 and +4.9 Mbit/s TX with RX unchanged (3 of 12
+  pre-registered rounds, not a sealed confirmation).
 - The two lines are never compared across rows: each row is one session.
 
 ## History

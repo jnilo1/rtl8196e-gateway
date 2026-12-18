@@ -1,5 +1,5 @@
-RTL8196E Gateway - v4.9.0
-J. Nilo - 2026-12-17
+RTL8196E Gateway - v4.9.1
+J. Nilo - 2026-12-18
 ---
 crosstool-NG 1.29.0 (gcc 15.2.0 + binutils 2.45.1)
 musl 1.2.6
