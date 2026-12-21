@@ -48,7 +48,6 @@ The result is a clean, maintainable kernel that can be updated to newer 6.18.x p
 | `kernel-img/<board>/kernel-<line>.img` | Pre-built flashable images, one per (board, kernel) pair |
 | [`build_kernel.sh`](https://github.com/jnilo1/rtl8196e-gateway/blob/main/3-Main-SoC-Realtek-RTL8196E/32-Kernel/build_kernel.sh) | Build script: runs the platform's build with this firmware's settings |
 | [`scripts/imem/`](scripts/imem/README.md) | I-MEM policies and text layouts of the shipped point releases, and the campaign that selects them |
-| `deps/<version>.txt`, `scripts/watch/` | Kernel watch: the source files the production 6.18 build compiles (`kernel_deps.py`, regenerated at each bump), crossed weekly with the kernel CVEs fixed since the pinned release (`kernel_watch.py`, run by `.github/workflows/kernel-watch.yml`; one issue, label `kernel-watch`) |
 | [`PERFORMANCE.md`](PERFORMANCE.md) | Ethernet throughput, release by release |
 | In [rtl8196e-linux](https://github.com/jnilo1/rtl8196e-linux): [`kernel/patches-<line>/`](https://github.com/jnilo1/rtl8196e-linux/tree/main/kernel/patches-6.18), [`kernel/files-<line>/`](https://github.com/jnilo1/rtl8196e-linux/tree/main/kernel/files-6.18) | Patches on vanilla Linux, and the new files added to the tree (Realtek platform support, custom drivers, devicetrees) |
 | [`tools/`](tools/README.md) | Optional on-gateway kernel diagnostic tools |
