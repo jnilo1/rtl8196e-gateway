@@ -3,5 +3,5 @@
 # .platform/ when PLATFORM_SRC is unset; tag= is the release that commit
 # carries, for readers.
 url=https://github.com/jnilo1/rtl8196e-linux.git
-tag=v1.3.0
-commit=158f6077abf112d647c53dd6ccfe9e01591ebba7
+tag=v1.5.0
+commit=f831e25820cde3924474dcbe98d2fd269f526c0f

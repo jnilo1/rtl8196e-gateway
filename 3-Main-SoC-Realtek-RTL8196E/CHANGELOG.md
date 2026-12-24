@@ -6,6 +6,64 @@ rootfs (33-), and userdata (34-).
 
 ---
 
+## [Unreleased]
+
+**Not releasable yet: the release bench has not been run on a gateway for either kernel
+line.** No throughput is claimed below; the I-cache figures come from QEMU.
+
+### Kernel — rtl8196e-linux v1.5.0, Linux 6.18.68 → 6.18.70 and 7.3.9 → 7.3.10, new I-MEM policies on both lines
+
+- `platform.pin` moves from rtl8196e-linux v1.3.0 (158f607) to v1.5.0 (f831e25), across
+  v1.4.0 and v1.4.1. The patches of both lines apply to the new point releases unchanged.
+  The gateway's kernel configurations do not change.
+- I-MEM: both policies are new, selected by fixed-trace replay under QEMU (kernel I-cache
+  misses per received MiB, TX + 0.1 × RX). The previous ones do not carry over: the
+  6.18.68 policy needs 15900 bytes of 15872 on 6.18.70, and the 7.3.9 policy names
+  `ip_mtu_locked`, which the 7.3.10 build no longer has as a section of its own.
+  `6.18.68.tsv` and `7.3.9.tsv` are removed.
+  - `scripts/imem/policies/6.18.70.tsv`: 127 sections, 15872/15872 bytes. Misses against
+    an empty window: TX 266,791 → 138,504, RX 278,558 → 127,862.
+  - `scripts/imem/policies/7.3.10.tsv`: 135 sections, 15872/15872 bytes. TX 249,658 →
+    140,511, RX 228,628 → 136,204.
+- `kmalloc` is aligned to the 16-byte D-cache line instead of 128 bytes (platform v1.4.0).
+  The platform measured about 140 kB less non-reclaimable slab on a Lidl gateway with 6.18,
+  and no change in Ethernet throughput or UART bridge latency.
+- Ethernet driver 2.27. Its new options stay off here: `RTL8196E_ETH_RX_CSUM_TCP` (accept
+  the switch's TCP checksum check) and `RTL8196E_ETH_CSUM_OBSERVE` (diagnostic). With them
+  off, the platform reports the generated code of the driver unchanged. So does
+  `RTL8196E_DCACHE_PROBE`, a D-cache diagnostic.
+- `RTL819X_TC0_DNT` now defaults to `y` in the platform. Both configurations already set it:
+  nothing changes.
+- Images regenerated from the pinned platform: {lidl, sengled-e39-g8c} × {6.18, 7.3}. They
+  still carry `-v4.9.1` in `uname -r` and are rebuilt after the version bump.
+- Under QEMU, with the new rootfs and userdata, both Lidl images boot through the
+  bootloader, serve SSH and complete TCP transfers both ways without a kernel error. The
+  Sengled images passed the structural checks of the build only.
+
+### Rootfs and userdata — every program rebuilt with the v1.5.0 toolchain
+
+- The toolchain recipe changes (fingerprint `47102b79`), so an installed toolchain must be
+  rebuilt (`LEXRA_REBUILD=1`); see `1-Build-Environment/CHANGELOG.md`.
+- Fixed: `pthread_cancel()` of a thread blocked in a system call crashed the program; in
+  static programs built without PIC, `sigsetjmp()`, `dlsym()` and a failing `pipe()` could
+  crash. busybox, dropbear, nano and otbr-agent contain the affected `pipe()`.
+- musl and GCC atomics no longer execute `sync`, which the RLX4181 lacks and the kernel
+  emulates at about 1.2 µs each. The 12 programs (busybox, dropbearmulti, ethtool, iperf3,
+  boothold, nano, ot-ctl, otbr-agent, keepalive, linkwatch, netwatch, s40button) contain
+  none any more. The effect on their speed was not measured.
+- The bootloader rebuilds byte-identical.
+- Checked on a Lidl gateway, 2026-12-24, with its previous 6.18.68 (v4.8.2) kernel: rootfs
+  and userdata flashed, boot, SSH and services normal, no new kernel message, and a short
+  `sigsetjmp` / `pipe` / `pthread_cancel` test clean. The new ethtool and iperf3 were not
+  run there, and the Thread border router was not exercised.
+
+### Docs — release checklist for a platform bump, Lexra notes corrected
+
+- The root `CLAUDE.md` lists what a `platform.pin` move to new kernels brings with it:
+  policies, images, programs when the toolchain changes, and a release bench per line.
+- `CLAUDE.md` and `32-Kernel/README.md`: 32-bit division is native, `ll`/`sc` execute (the
+  kernel does not use them), and the clocksource resolution is 40 µs, not 40 ns.
+
 ## [4.9.1] - 2026-12-18
 
 ### Kernel — rtl8196e-linux v1.3.0, Linux 6.18.66 → 6.18.68 on the production line, new I-MEM policies on both lines

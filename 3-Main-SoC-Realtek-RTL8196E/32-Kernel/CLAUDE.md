@@ -257,7 +257,7 @@ GPIO/pinmux register. The LAN LED pads, per board:
 | `sengled-e39-g8c` | B2 / `LED_PORT0` (GPIO line 10) | `0x3` | `0x400` |
 
 `led_mode=off` is a true off only on the corrected Ethernet driver (since v2.24; the pinned
-platform carries 2.26): the selected pad is muxed to an active-low GPIO and held physically high.
+platform carries 2.27): the selected pad is muxed to an active-low GPIO and held physically high.
 Older v2.23 images report `off` while the LED stays DIM. A temporary MMIO GPIO override is
 diagnostic only — it does not survive a reboot.
 
