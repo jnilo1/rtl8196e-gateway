@@ -23,7 +23,8 @@ live in the driver's performance archive.
 | v4.8.0 | 6.18.62 | 93.8 Mbit/s (93.1–93.9) | 83.7 Mbit/s (82.5–84.5) | 44.2 Mbit/s, 54% loss | 36.6 Mbit/s, 0% loss |
 | v4.8.1 | 6.18.66 | 93.5 Mbit/s (93.0–93.8) | 83.5 Mbit/s (81.6–85.1) | 47.3 Mbit/s, 51% loss | 35.9 Mbit/s, 0% loss |
 | v4.9.0 | 6.18.66 | 93.7 Mbit/s (93.2–93.9) | 83.7 Mbit/s (81.1–86.1) | 43.9 Mbit/s, 54% loss | 34.9 Mbit/s, 0% loss |
-| v4.9.1 | 6.18.68 | **93.8 Mbit/s (93.6–94.0)** | **87.0 Mbit/s (86.3–88.1)** | **48.4 Mbit/s, 49% loss** | **35.1 Mbit/s, 0% loss** |
+| v4.9.1 | 6.18.68 | 93.8 Mbit/s (93.6–94.0) | 87.0 Mbit/s (86.3–88.1) | 48.4 Mbit/s, 49% loss | 35.1 Mbit/s, 0% loss |
+| v4.9.2 | 6.18.70 | **93.8 Mbit/s (93.7–94.0)** | **86.8 Mbit/s (86.2–87.8)** | **46.4 Mbit/s, 51% loss** | **35.0 Mbit/s, 0% loss** |
 
 Notes:
 - v3.10.0, v4.0.0 and v4.2.0 were re-measured on the same day (2026-08-22) on the
@@ -56,6 +57,19 @@ Notes:
   fixed-trace QEMU replay (TX + 0.1 × RX) and no text layout. It was measured on an
   image whose text is byte-identical to the committed one (only the release string
   in `.data` differs).
+- The v4.9.2 row (2026-12-24) is the committed image, with an I-MEM policy selected on
+  6.18.70 (TX + 0.1 × RX, TCP traces only) and programs built with the v1.5.0 toolchain.
+  The iperf3 on the gateway stayed the one of the earlier rows. Just before, in the
+  same session and with the same protocol (TCP stress cut to 30 s), the v4.9.1 kernel
+  code gave 93.8 RX / 86.7 TX, UDP 48.0 RX (50% loss) / 35.8 TX. TCP is unchanged; UDP
+  read 2–3 % lower in both directions, on three reps each, hence the test below.
+- UDP on 6.18.70 was then compared with the v4.9.1 image (6.18.68) in a paired session
+  (2026-12-24): kernel partition alone reflashed, same rootfs, userdata and iperf3, order
+  ABBA BAAB, 10 RX and 6 TX runs of 20 s per boot, analysis fixed beforehand, the boot as
+  the unit. TX: 34.9 against 35.6 Mbit/s, −1.9 % (95 % interval −3.5 to −0.4 %), lower in
+  all four pairs. RX: 48.2 against 47.7, +1.2 % (−0.2 to +2.6 %), no drop. The RX mean of
+  a boot moves between 46.9 and 49.1 Mbit/s: the 3 RX runs of a release bench cannot show
+  a difference of 2–3 %.
 
 ## Development line (Linux 7.x, experimental)
 
@@ -69,7 +83,8 @@ Notes:
 | v4.8.0 | 7.3.3 | 93.2 Mbit/s (92.6–93.7) | 86.1 Mbit/s (83.6–87.7) | 46.2 Mbit/s, 52% loss | 36.6 Mbit/s, 0% loss |
 | v4.8.1 | 7.3.7 | 93.6 Mbit/s (91.7–93.7) | 86.6 Mbit/s (85.3–87.7) | 42.2 Mbit/s, 56% loss | 35.9 Mbit/s, 0% loss |
 | v4.9.0 | 7.3.9 | 93.0 Mbit/s (91.3–93.6) | 83.0 Mbit/s (82.1–85.0) | 40.3 Mbit/s, 58% loss | 37.2 Mbit/s, 0% loss |
-| v4.9.1 | 7.3.9 | **93.6 Mbit/s (93.4–94.0)** | **88.7 Mbit/s (87.7–92.8)** | **47.9 Mbit/s, 50% loss** | **35.7 Mbit/s, 0% loss** |
+| v4.9.1 | 7.3.9 | 93.6 Mbit/s (93.4–94.0) | 88.7 Mbit/s (87.7–92.8) | 47.9 Mbit/s, 50% loss | 35.7 Mbit/s, 0% loss |
+| v4.9.2 | 7.3.10 | **93.9 Mbit/s (93.8–94.0)** | **90.2 Mbit/s (88.9–91.7)** | **46.5 Mbit/s, 51% loss** | **34.7 Mbit/s, 0% loss** |
 
 Notes:
 - ⁽¹⁾ 7.1.3 (2026-07-17) and 7.1.7 (2026-08-08): 3 RX reps and 10 TX reps of 30 s,
@@ -98,7 +113,52 @@ Notes:
   text as the committed one. In a paired session the new policy beat the 7.3.7
   policy by +4.7, +4.8 and +4.9 Mbit/s TX with RX unchanged (3 of 12
   pre-registered rounds, not a sealed confirmation).
+- The v4.9.2 row (7.3.10, 2026-12-24) is the committed image, with a policy selected on
+  7.3.10. 7.3.9 was not measured again in that session, so the difference with the v4.9.1
+  row (+1.5 TX, −1.4 UDP RX, −1.0 UDP TX) is not a finding.
 - The two lines are never compared across rows: each row is one session.
+
+## QEMU prediction
+
+Since v4.9.2 every release also records what the cost model of rtl8196e-linux
+(`tests/qemu/nat/calibrate.py`) predicts for the same four figures, so that the
+prediction can be compared with the bench over time. It runs on a simulated clock: the
+host and its load do not change the result. The costs are the ones frozen in the
+platform's `costs.json`, never fitted on the release being predicted, and the prediction
+is made from the released `vmlinux` before its bench. Medians, Mbit/s:
+
+| Release | Kernel | TCP RX predicted / measured | TCP TX predicted / measured | UDP RX predicted / measured | UDP TX predicted / measured |
+|---|---|---:|---:|---:|---:|
+| v4.9.1 | 6.18.68 | 93.7 / 93.8 (−0 %) | 72.4 / 86.7 (−16 %) | 37.6 / 48.0 (−22 %) | 35.9 / 35.8 (+0 %) |
+| v4.9.2 | 6.18.70 | 93.6 / 93.8 (−0 %) | 72.2 / 86.8 (−17 %) | 37.8 / 46.4 (−19 %) | 35.0 / 35.0 (+0 %) |
+| v4.9.1 | 7.3.9 | 93.2 / 93.6 (−0 %) | 74.1 / 88.7 (−16 %) | 35.8 / 47.9 (−25 %) | 35.3 / 35.7 (−1 %) |
+| v4.9.2 | 7.3.10 | 93.6 / 93.9 (−0 %) | 74.0 / 90.2 (−18 %) | 38.0 / 46.5 (−18 %) | 35.9 / 34.7 (+3 %) |
+
+- The two v4.9.2 rows were predicted before their bench. The v4.9.1 rows were computed
+  afterwards on rebuilt kernels: both are byte-identical in text to the released images.
+  6.18.68 is compared with the
+  2026-12-24 reference session, 7.3.9 with its 2026-12-18 bench.
+- What it got right: no TCP change between the two releases on either line, and 7.3 ahead
+  of 6.18 in TCP TX. It does not resolve changes of a few percent: the platform documents
+  up to 5 % between two builds that mean nothing. In UDP, 3 runs of a bench do not settle
+  such changes either: the bench read RX 3 % lower on 6.18.70, the paired test above did
+  not (+1.2 %, −0.2 to +2.6 %). Against that paired test the predicted changes are close
+  (RX +0.5 %, TX −2.5 %, measured −1.9 %); one case proves nothing. 7.3 had no paired test.
+- TCP TX is low by 16–18 %, a stable bias. UDP RX is low because of the program: the
+  gateway's iperf3 still contains `sync`, which the emulator has made trap, as the board
+  does, since 2026-12-24, two days after the costs were fitted. With the iperf3 of this
+  release, which has none, the model gives 53.5 on 6.18.68. That iperf3 has not been
+  benched on a gateway.
+- Exact values, digests and commands: `qemu_predictions.tsv`.
+
+| Kernel I-cache misses per MiB, released policy | TCP TX | TCP RX |
+|---|---:|---:|
+| v4.9.1, 6.18.68 | 153,132 | 135,370 |
+| v4.9.2, 6.18.70 | 138,504 | 127,862 |
+| v4.9.1, 7.3.9 | 141,313 | 143,839 |
+| v4.9.2, 7.3.10 | 140,511 | 136,204 |
+
+These come from the I-MEM campaigns (`scripts/imem/README.md`), each on its own traces.
 
 ## History
 

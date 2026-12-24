@@ -104,6 +104,33 @@ layouts, cvimg and release stamp, and refuses any other revision unless
   commit; on `dev` they can lag their sources.
 - History up to v4.9.0 is one squashed commit per release. Development history starts
   with `dev`.
+
+Release checklist when `platform.pin` moves to new kernel point releases. It gathers the
+rules above and those of `32-Kernel/CLAUDE.md`, `32-Kernel/scripts/imem/README.md` and
+`32-Kernel/PERFORMANCE.md`; it adds no threshold. The bump is one unit: the pin alone would
+build kernels with an empty I-MEM window.
+
+- [ ] `platform.pin` names a published platform release, by tag and commit.
+- [ ] One I-MEM policy per kernel line, for the exact point release
+      (`32-Kernel/scripts/imem/policies/<version>.tsv`), after the structural checks of the
+      build. A failed check reopens the campaign; it is never waived.
+- [ ] If the toolchain fingerprint changed: toolchain rebuilt, then every committed program
+      of `33-Rootfs/` and `34-Userdata/`, and the bootloader compared with the committed one.
+- [ ] Release bench on a gateway, for each kernel line, from a fresh flash and boot
+      (`32-Kernel/scripts/bench_release_iperf3.sh`, 11 TX + 11 RX): TCP TX median less than
+      2 Mbit/s below the previous release, RX not under 88, zero retransmissions, no
+      `WARNING`/`BUG`/`Oops` in dmesg. Flashing a gateway needs its own approval.
+- [ ] QEMU prediction for each kernel line, from the released `vmlinux`, recorded before its
+      bench: `tests/qemu/nat/calibrate.py` of the pinned platform, with its frozen
+      `costs.json` (never `--fit`; a new fit is a separate change that shows the error
+      before and after). One line per release and kernel in
+      `32-Kernel/qemu_predictions.tsv`, and the "QEMU prediction" table of
+      `PERFORMANCE.md`. It never replaces the bench on a gateway.
+- [ ] Version bump (files above), then the four images, `{lidl, sengled-e39-g8c}` ×
+      `{6.18, 7.3}`, rebuilt from the pinned platform. No image built with
+      `PLATFORM_UNPINNED=1` is shipped.
+- [ ] `PERFORMANCE.md` rows from the bench, policy table of `scripts/imem/README.md`, kernel
+      versions in `32-Kernel/README.md`, both CHANGELOGs. What was not measured is said so.
 - Never force-push `main`, `dev` or a release tag.
 
 ## Gateway addresses are resolved, not hardcoded

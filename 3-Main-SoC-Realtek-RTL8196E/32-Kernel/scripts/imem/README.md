@@ -36,13 +36,51 @@ the build does. The bench gateway runs this firmware, with `iperf3` in
 
 | Policy | Sections | Occupation | Selected by | Release bench (TX / RX, Mbit/s) |
 |---|---:|---:|---|---|
-| `6.18.68.tsv` | 141 | 15,868 / 15,872 B | QEMU fixed-trace replay | 87.0 / 93.8 (6.18.66: 83.5 / 93.5) |
-| `7.3.9.tsv` | 141 | 15,872 / 15,872 B | QEMU fixed-trace replay | 88.7 / 93.6 (7.3.7: 86.6 / 93.6) |
+| `6.18.70.tsv` | 127 | 15,872 / 15,872 B | QEMU fixed-trace replay | 86.8 / 93.8 (6.18.68: 87.0 / 93.8) |
+| `7.3.10.tsv` | 135 | 15,872 / 15,872 B | QEMU fixed-trace replay | 90.2 / 93.9 (7.3.9: 88.7 / 93.6) |
 
-Both were benched on 2026-12-18 (`3-Main-SoC-Realtek-RTL8196E/CHANGELOG.md`).
+Both were benched on 2026-12-24 (`../../PERFORMANCE.md`).
+
+The 2026-12-24 campaigns (same settings as below, platform v1.5.0) gave, in kernel
+I-cache misses per receiver MiB:
+
+| Placement | TX mean | RX |
+|---|---:|---:|
+| 6.18.70 empty | 266,791 | 278,558 |
+| 6.18.70 optimized (127 sections, 15,872 B) | 138,504 | 127,862 |
+| 7.3.10 empty | 249,658 | 228,628 |
+| 7.3.10 optimized (135 sections, 15,872 B) | 140,511 | 136,204 |
+
+Neither has a previous-policy row: the 6.18.68 policy needs 15,900 bytes on 6.18.70, and
+the 7.3.9 policy names `ip_mtu_locked`, which 7.3.10 no longer has as a section.
+
+The policies before them, 6.18.68 and 7.3.9, were benched on 2026-12-18
+(`3-Main-SoC-Realtek-RTL8196E/CHANGELOG.md`).
 On 7.3.9 a paired session against the previous, profile-selected policy gave
 +4.7, +4.8 and +4.9 Mbit/s TX with RX unchanged (3 rounds). No text layout is
 recorded for either release.
+
+The 2026-12-18 campaigns (three 20-second TX and one RX capture per kernel,
+each from its own boot, RX weight 0.1, unpadded text) scored each release's
+empty window, previous policy and optimized candidate on the same traces.
+Kernel I-cache misses per receiver MiB:
+
+| Placement | TX mean | RX |
+|---|---:|---:|
+| 6.18.68 empty | 277,996 | 213,216 |
+| 6.18.68 optimized (141 sections, 15,868 B) | 153,132 | 135,370 |
+| 7.3.9 empty | 265,138 | 274,007 |
+| 7.3.9 previous policy (101 sections, 15,868 B) | 167,857 | 150,434 |
+| 7.3.9 optimized (141 sections, 15,872 B) | 141,313 | 143,839 |
+
+The 6.18.66 policy needs 15,996 bytes on 6.18.68 and does not fit, so 6.18.68
+has no previous-policy row. On 7.3.9 the candidate saves 15–17 % of the
+previous policy's TX misses on every transfer and 4.4 % of its RX misses.
+Replaying each linked candidate reproduced the search's final counters
+exactly. The search outputs (policies, census, scores, inputs) and the
+linked-replay checks are archived privately; the raw traces and reference
+builds were not kept, so reproducing a campaign means running
+`run_replay_campaign.sh` again, captures included.
 
 ## Method 1 — fixed-trace QEMU replay (preferred)
 

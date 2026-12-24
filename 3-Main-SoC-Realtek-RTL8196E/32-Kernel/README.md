@@ -15,8 +15,8 @@ images.
 
 | `KERNEL` | Version | Configuration |
 |----------|---------|---------------|
-| `6.18` *(default)* | [Linux 6.18.68](https://cdn.kernel.org/pub/linux/kernel/v6.x/) — stable 6.18.x LTS family | `config-6.18-realtek.txt` |
-| `7.3` | [Linux 7.3.9](https://cdn.kernel.org/pub/linux/kernel/v7.x/) | `config-7.3-realtek.txt` |
+| `6.18` *(default)* | [Linux 6.18.70](https://cdn.kernel.org/pub/linux/kernel/v6.x/) — stable 6.18.x LTS family | `config-6.18-realtek.txt` |
+| `7.3` | [Linux 7.3.10](https://cdn.kernel.org/pub/linux/kernel/v7.x/) | `config-7.3-realtek.txt` |
 
 The two lines coexist, each with its own configuration and its own pre-built images. A
 Lidl user who sets nothing builds and flashes the `6.18` line.
@@ -34,7 +34,7 @@ Porting to modern Linux on the RTL8196E (Lexra RLX4181, MIPS-I class) was a **si
 | Challenge | Description |
 |-----------|-------------|
 | **Ethernet driver rewrite** | The Realtek SDK driver used obsolete APIs. It was completely rewritten to comply with modern kernel networking standards (NAPI, phylib, devicetree). |
-| **Lexra CPU support** | The Lexra MIPS variant lacks `ll/sc` in hardware. Required kernel-side emulation (`simulate_llsc`) plus atomics/memory-barrier patches. |
+| **Lexra CPU support** | The core has no `sync` (the kernel emulates it) and no CP0 `Count`. It executes `ll`/`sc`, but the kernel does not use them: its atomics disable interrupts. Required atomics and memory-barrier patches. |
 | **Platform code cleanup** | Realtek SDK platform code was heavily tied to old kernel internals. Board support was rewritten around modern devicetree and platform drivers. |
 | **Build system changes** | Successive Kbuild generations moved enough code around that the overlay/patch set had to be regenerated against 6.x. |
 
@@ -111,14 +111,14 @@ choice (`kernel/files-<line>/arch/mips/realtek/Kconfig`).
 
 The script checks the platform checkout and the toolchain, then the platform's build will:
 1. Download the pinned Linux source of the selected line (if not present)
-2. Apply all patches from the platform's `kernel/patches-<line>/`, then the release's text layout pads when `scripts/imem/layouts/<KERNEL_VERSION>/` exists here (none exists for the pinned 6.18.68 and 7.3.9)
+2. Apply all patches from the platform's `kernel/patches-<line>/`, then the release's text layout pads when `scripts/imem/layouts/<KERNEL_VERSION>/` exists here (none exists for the pinned 6.18.70 and 7.3.10)
 3. Overlay Realtek platform files from the platform's `kernel/files-<line>/`
 4. Compile the kernel with this directory's `config-<line>-realtek.txt`
 5. Apply the exact point release's versioned I-MEM policy, when present
 6. Verify its local holes, SRAM budget and runtime-patching safety
 7. Package the compressed kernel image (zboot) into `kernel-img/<board>/kernel-<line>.img`, ready to flash
 
-The shipped 6.18.68 and 7.3.9 policies live under `scripts/imem/policies/`.
+The 6.18.70 and 7.3.10 policies live under `scripts/imem/policies/`.
 `IMEM_POLICY_DISABLE=1` is an experimental escape hatch and requires a clean build tree;
 normal production builds always apply and verify the matching policy. Without a policy
 file for the exact point release, the I-MEM window stays empty: the platform places
@@ -148,7 +148,7 @@ The kernel uses the in-tree `arch/mips/boot/compressed/` (zboot) decompressor �
 
 ### Key patches
 
-- Lexra MIPS support (kernel-side `ll/sc`/`sync` emulation, atomics, memory barriers)
+- Lexra MIPS support (`sync` emulation, atomics without `ll`/`sc`, memory barriers)
 - RTL8196E SoC and board support (devicetree, platform drivers)
 - SPI flash driver, GPIO bank, LEDs (gpio-leds + PWM brightness modes)
 - From-scratch Ethernet driver (`rtl8196e-eth`) targeting modern APIs
