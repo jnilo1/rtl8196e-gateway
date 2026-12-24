@@ -6,10 +6,7 @@ rootfs (33-), and userdata (34-).
 
 ---
 
-## [Unreleased]
-
-**Not releasable yet: the release bench has not been run on a gateway for either kernel
-line.** No throughput is claimed below; the I-cache figures come from QEMU.
+## [4.9.2] - 2026-12-24
 
 ### Kernel — rtl8196e-linux v1.5.0, Linux 6.18.68 → 6.18.70 and 7.3.9 → 7.3.10, new I-MEM policies on both lines
 
@@ -34,11 +31,16 @@ line.** No throughput is claimed below; the I-cache figures come from QEMU.
   `RTL8196E_DCACHE_PROBE`, a D-cache diagnostic.
 - `RTL819X_TC0_DNT` now defaults to `y` in the platform. Both configurations already set it:
   nothing changes.
-- Images regenerated from the pinned platform: {lidl, sengled-e39-g8c} × {6.18, 7.3}. They
-  still carry `-v4.9.1` in `uname -r` and are rebuilt after the version bump.
+- Images regenerated from the pinned platform: {lidl, sengled-e39-g8c} × {6.18, 7.3}, and
+  rebuilt after the version bump: `uname -r` reads `-rtl8196e-v4.9.2`.
 - Under QEMU, with the new rootfs and userdata, both Lidl images boot through the
   bootloader, serve SSH and complete TCP transfers both ways without a kernel error. The
-  Sengled images passed the structural checks of the build only.
+  Sengled images passed the structural checks of the build only: they were not booted.
+- Release bench on a Lidl gateway, 2026-12-24 (`32-Kernel/PERFORMANCE.md`), medians, no TCP
+  retransmission: 6.18.70 gives 86.8 Mbit/s TX / 93.8 RX, against 86.7 / 93.8 for the
+  v4.9.1 kernel code in the same session; 7.3.10 gives 90.2 / 93.9 (7.3.9 on 2026-12-18:
+  88.7 / 93.6). UDP is 2–3 % lower on 6.18 in both directions (46.4 RX, 35.0 TX), on three
+  reps, cause not looked into.
 
 ### Rootfs and userdata — every program rebuilt with the v1.5.0 toolchain
 
@@ -52,10 +54,16 @@ line.** No throughput is claimed below; the I-cache figures come from QEMU.
   boothold, nano, ot-ctl, otbr-agent, keepalive, linkwatch, netwatch, s40button) contain
   none any more. The effect on their speed was not measured.
 - The bootloader rebuilds byte-identical.
-- Checked on a Lidl gateway, 2026-12-24, with its previous 6.18.68 (v4.8.2) kernel: rootfs
-  and userdata flashed, boot, SSH and services normal, no new kernel message, and a short
-  `sigsetjmp` / `pipe` / `pthread_cancel` test clean. The new ethtool and iperf3 were not
-  run there, and the Thread border router was not exercised.
+- Checked on a Lidl gateway, 2026-12-24: a full `flash_install_rtl8196e.sh` over SSH, with
+  the configuration, keys and user additions kept, boot, SSH and services normal, no kernel
+  warning, and a short `sigsetjmp` / `pipe` / `pthread_cancel` test clean. The new ethtool
+  and iperf3 were not run there, and the Thread border router was not exercised.
+
+### Docs — every release records a QEMU throughput prediction
+
+- `32-Kernel/PERFORMANCE.md`, "QEMU prediction": next to the release bench, what the
+  platform's cost model predicts for the same kernel, with frozen costs and before the
+  bench. Data in `32-Kernel/qemu_predictions.tsv`, one line per release and kernel.
 
 ### Docs — release checklist for a platform bump, Lexra notes corrected
 

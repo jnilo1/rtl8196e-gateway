@@ -120,6 +120,12 @@ build kernels with an empty I-MEM window.
       (`32-Kernel/scripts/bench_release_iperf3.sh`, 11 TX + 11 RX): TCP TX median less than
       2 Mbit/s below the previous release, RX not under 88, zero retransmissions, no
       `WARNING`/`BUG`/`Oops` in dmesg. Flashing a gateway needs its own approval.
+- [ ] QEMU prediction for each kernel line, from the released `vmlinux`, recorded before its
+      bench: `tests/qemu/nat/calibrate.py` of the pinned platform, with its frozen
+      `costs.json` (never `--fit`; a new fit is a separate change that shows the error
+      before and after). One line per release and kernel in
+      `32-Kernel/qemu_predictions.tsv`, and the "QEMU prediction" table of
+      `PERFORMANCE.md`. It never replaces the bench on a gateway.
 - [ ] Version bump (files above), then the four images, `{lidl, sengled-e39-g8c}` ×
       `{6.18, 7.3}`, rebuilt from the pinned platform. No image built with
       `PLATFORM_UNPINNED=1` is shipped.
