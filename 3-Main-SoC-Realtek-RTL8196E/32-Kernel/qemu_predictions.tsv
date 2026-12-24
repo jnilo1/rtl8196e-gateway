@@ -1,0 +1,10 @@
+# Throughput predicted by the cost model of rtl8196e-linux and measured by the release bench.
+# Medians in Mbit/s; "when": prediction made before or after the bench of that kernel.
+# tests/qemu/nat/calibrate.py VMLINUX rtl8196e.dtb IPERF3   (no --fit), with the lidl vmlinux of
+# the release and the iperf3 the gateway runs; cases rx1, tx1, udp-rx (100 Mbit/s offered), udp-tx.
+# v4.9.1 6.18.68 was measured on a gateway in the 2026-12-24 session (same kernel code).
+release	kernel	predicted_at	when	model	costs_sha256	vmlinux_sha256	iperf3_sha256	pred_tcp_rx	meas_tcp_rx	pred_tcp_tx	meas_tcp_tx	pred_udp_rx	meas_udp_rx	pred_udp_tx	meas_udp_tx	bench_date
+v4.9.1	6.18.68	2026-12-24T17:24:31+01:00	after	rtl8196e-linux-v1.5.0	6bef806731a2a2ab	72d10abef4d7f8e04c34c12fc9685c6c0e2075d908f5c20bf407a1ee0ede2cc3	9001f02e4245e316	93.7	93.8	72.4	86.7	37.6	48.0	35.9	35.8	2026-12-24
+v4.9.2	6.18.70	2026-12-24T17:20:51+01:00	before	rtl8196e-linux-v1.5.0	6bef806731a2a2ab	7f7ebc580062b514badb154f83bfd9ff56250233ce02ccff65820f6c12cbc598	9001f02e4245e316	93.6	93.8	72.2	86.8	37.8	46.4	35.0	35.0	2026-12-24
+v4.9.1	7.3.9	2026-12-24T17:54:18+01:00	after	rtl8196e-linux-v1.5.0	6bef806731a2a2ab	b4d10a37f100cbb14341ef5bc2ef68796378c254c246f867617209618977f93e	9001f02e4245e316	93.2	93.6	74.1	88.7	35.8	47.9	35.3	35.7	2026-12-18
+v4.9.2	7.3.10	2026-12-24T17:23:11+01:00	before	rtl8196e-linux-v1.5.0	6bef806731a2a2ab	7eb02f9810fb4bec637811d9e9f164ae057a19b6ec7e5819adccddea8e44fbcb	9001f02e4245e316	93.6	93.9	74.0	90.2	38.0	46.5	35.9	34.7	2026-12-24

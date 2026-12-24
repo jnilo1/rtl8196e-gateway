@@ -18,7 +18,7 @@ Toolchain component versions at each release:
 | v2.1.6 | 1.26.0 | 2.34 | 8.5.0 | 1.2.5 | 5.10.240 |
 | **v3.0.0** | **1.28.0** | **2.45.1** | **15.2.0** | **1.2.6** | **6.16** |
 | v4.9.0 | **1.29.0** | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
-| Unreleased | 1.29.0 | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
+| v4.9.2 | 1.29.0 | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
 
 v0 was a teardown-and-docs-only snapshot — no toolchain in the tree yet. The
 toolchain entered the repository at v1.0.0 and was frozen on the GCC 8 /
@@ -54,7 +54,7 @@ not for `pkgrel` movement.
 
 ---
 
-## [Unreleased]
+## [4.9.2] - 2026-12-24
 
 _Component versions unchanged; the Lexra patches of GCC and musl change._
 

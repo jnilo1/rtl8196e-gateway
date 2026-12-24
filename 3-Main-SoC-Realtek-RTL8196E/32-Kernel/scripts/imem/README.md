@@ -36,8 +36,10 @@ the build does. The bench gateway runs this firmware, with `iperf3` in
 
 | Policy | Sections | Occupation | Selected by | Release bench (TX / RX, Mbit/s) |
 |---|---:|---:|---|---|
-| `6.18.70.tsv` | 127 | 15,872 / 15,872 B | QEMU fixed-trace replay | not benched yet (6.18.68: 87.0 / 93.8) |
-| `7.3.10.tsv` | 135 | 15,872 / 15,872 B | QEMU fixed-trace replay | not benched yet (7.3.9: 88.7 / 93.6) |
+| `6.18.70.tsv` | 127 | 15,872 / 15,872 B | QEMU fixed-trace replay | 86.8 / 93.8 (6.18.68: 87.0 / 93.8) |
+| `7.3.10.tsv` | 135 | 15,872 / 15,872 B | QEMU fixed-trace replay | 90.2 / 93.9 (7.3.9: 88.7 / 93.6) |
+
+Both were benched on 2026-12-24 (`../../PERFORMANCE.md`).
 
 The 2026-12-24 campaigns (same settings as below, platform v1.5.0) gave, in kernel
 I-cache misses per receiver MiB:
