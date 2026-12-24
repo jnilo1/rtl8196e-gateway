@@ -140,8 +140,10 @@ is made from the released `vmlinux` before its bench. Medians, Mbit/s:
   2026-12-24 reference session, 7.3.9 with its 2026-12-18 bench.
 - What it got right: no TCP change between the two releases on either line, and 7.3 ahead
   of 6.18 in TCP TX. It does not resolve changes of a few percent: the platform documents
-  up to 5 % between two builds that mean nothing, and the measured UDP RX changes
-  (−3 %) have the opposite sign of the predicted ones (+1 % and +6 %).
+  up to 5 % between two builds that mean nothing. In UDP, 3 runs of a bench do not settle
+  such changes either: the bench read RX 3 % lower on 6.18.70, the paired test above did
+  not (+1.2 %, −0.2 to +2.6 %). Against that paired test the predicted changes are close
+  (RX +0.5 %, TX −2.5 %, measured −1.9 %); one case proves nothing. 7.3 had no paired test.
 - TCP TX is low by 16–18 %, a stable bias. UDP RX is low because of the program: the
   gateway's iperf3 still contains `sync`, which the emulator has made trap, as the board
   does, since 2026-12-24, two days after the costs were fitted. With the iperf3 of this
