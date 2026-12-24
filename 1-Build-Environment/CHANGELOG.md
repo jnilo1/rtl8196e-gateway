@@ -18,6 +18,7 @@ Toolchain component versions at each release:
 | v2.1.6 | 1.26.0 | 2.34 | 8.5.0 | 1.2.5 | 5.10.240 |
 | **v3.0.0** | **1.28.0** | **2.45.1** | **15.2.0** | **1.2.6** | **6.16** |
 | v4.9.0 | **1.29.0** | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
+| Unreleased | 1.29.0 | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
 
 v0 was a teardown-and-docs-only snapshot — no toolchain in the tree yet. The
 toolchain entered the repository at v1.0.0 and was frozen on the GCC 8 /
@@ -52,6 +53,26 @@ bench. Watch for an upstream **version** bump in edge — GCC 16, musl 1.2.7 —
 not for `pkgrel` movement.
 
 ---
+
+## [Unreleased]
+
+_Component versions unchanged; the Lexra patches of GCC and musl change._
+
+### Toolchain recipe of rtl8196e-linux v1.5.0 (fingerprint `31e6f406` → `47102b79`)
+
+`platform.pin` moves to rtl8196e-linux v1.5.0. Every toolchain built from the previous
+recipe is refused until rebuilt (`LEXRA_REBUILD=1`), and every program must be linked
+again. The details are in the platform's `CHANGELOG.md`; what changes for the programs:
+
+- `pthread_cancel()` of a thread blocked in a system call no longer crashes.
+- In a static program built without PIC, `sigsetjmp()`, `dlsym()` and a failing `pipe()`
+  no longer crash: the linker now goes through a stub that sets `$25`.
+- The atomics of musl and GCC no longer execute `sync`, which the RLX4181 does not have
+  and the kernel emulates at about 1.2 µs each.
+
+Known limit: the bootloader's check that no sysroot header is used fails when GCC runs from
+the directory it was built in, because it then searches the sysroot before its own headers.
+A toolchain copied or renamed after its build passes. The previous recipe behaves alike.
 
 ## [4.9.0] - 2026-12-17
 
