@@ -22,12 +22,13 @@ the per-edit playbooks live in each subtree's own `CLAUDE.md`.
 
 ### Lexra quirks that shape the whole tree
 
-- No hardware integer division → kernel uses `div_u64()` wrappers; toolchain-level workarounds.
-- No `ll`/`sc` → the kernel's atomics disable interrupts instead (`cpu_has_llsc 0`), and
-  the toolchain is patched for it. `lwl`/`lwr`/`swl`/`swr` (unaligned load/store) do
+- No 64-bit integer division → use the `div_u64()` family. 32-bit `div`/`divu` are native.
+- No `sync` → the kernel emulates it, at about 1.2 µs each; the toolchain emits none since
+  rtl8196e-linux v1.5.0. `ll`/`sc` do execute and musl uses them, but the kernel does not:
+  its atomics disable interrupts instead (`cpu_has_llsc 0`). `lwl`/`lwr`/`swl`/`swr` (unaligned load/store) do
   execute on the RLX4181 and stay enabled in the toolchain.
 - No CP0 `Count` register for profiling → clocksource is the RTL819x hardware timer
-  (`timer-rtl819x.c`), 40 ns resolution.
+  (`timer-rtl819x.c`), 40 µs resolution (25 kHz tick).
 - Non-coherent writeback L1 → every DMA path must invalidate/flush caches by hand —
   the single biggest source of Ethernet corruption on this platform. Use the
   `rtl8196e-eth` driver as the reference template for any new DMA code.
