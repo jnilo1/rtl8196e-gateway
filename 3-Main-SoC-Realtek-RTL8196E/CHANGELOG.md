@@ -39,8 +39,10 @@ rootfs (33-), and userdata (34-).
 - Release bench on a Lidl gateway, 2026-12-24 (`32-Kernel/PERFORMANCE.md`), medians, no TCP
   retransmission: 6.18.70 gives 86.8 Mbit/s TX / 93.8 RX, against 86.7 / 93.8 for the
   v4.9.1 kernel code in the same session; 7.3.10 gives 90.2 / 93.9 (7.3.9 on 2026-12-18:
-  88.7 / 93.6). UDP is 2–3 % lower on 6.18 in both directions (46.4 RX, 35.0 TX), on three
-  reps, cause not looked into.
+  88.7 / 93.6). UDP in that bench (3 reps) is 46.4 RX / 35.0 TX on 6.18.70.
+- UDP on 6.18, paired test the same day against the v4.9.1 image (6.18.68), 4 pairs of
+  freshly flashed boots: TX is 1.9 % lower (34.9 against 35.6 Mbit/s, 95 % interval −3.5 to
+  −0.4 %), cause not looked into; RX is not lower (48.2 against 47.7, −0.2 to +2.6 %).
 
 ### Rootfs and userdata — every program rebuilt with the v1.5.0 toolchain
 

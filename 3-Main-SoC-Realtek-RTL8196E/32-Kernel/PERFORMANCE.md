@@ -62,7 +62,14 @@ Notes:
   The iperf3 on the gateway stayed the one of the earlier rows. Just before, in the
   same session and with the same protocol (TCP stress cut to 30 s), the v4.9.1 kernel
   code gave 93.8 RX / 86.7 TX, UDP 48.0 RX (50% loss) / 35.8 TX. TCP is unchanged; UDP
-  is 2–3 % lower in both directions, on three reps each, cause not looked into.
+  read 2–3 % lower in both directions, on three reps each, hence the test below.
+- UDP on 6.18.70 was then compared with the v4.9.1 image (6.18.68) in a paired session
+  (2026-12-24): kernel partition alone reflashed, same rootfs, userdata and iperf3, order
+  ABBA BAAB, 10 RX and 6 TX runs of 20 s per boot, analysis fixed beforehand, the boot as
+  the unit. TX: 34.9 against 35.6 Mbit/s, −1.9 % (95 % interval −3.5 to −0.4 %), lower in
+  all four pairs. RX: 48.2 against 47.7, +1.2 % (−0.2 to +2.6 %), no drop. The RX mean of
+  a boot moves between 46.9 and 49.1 Mbit/s: the 3 RX runs of a release bench cannot show
+  a difference of 2–3 %.
 
 ## Development line (Linux 7.x, experimental)
 
