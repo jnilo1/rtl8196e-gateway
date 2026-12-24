@@ -36,10 +36,24 @@ the build does. The bench gateway runs this firmware, with `iperf3` in
 
 | Policy | Sections | Occupation | Selected by | Release bench (TX / RX, Mbit/s) |
 |---|---:|---:|---|---|
-| `6.18.68.tsv` | 141 | 15,868 / 15,872 B | QEMU fixed-trace replay | 87.0 / 93.8 (6.18.66: 83.5 / 93.5) |
-| `7.3.9.tsv` | 141 | 15,872 / 15,872 B | QEMU fixed-trace replay | 88.7 / 93.6 (7.3.7: 86.6 / 93.6) |
+| `6.18.70.tsv` | 127 | 15,872 / 15,872 B | QEMU fixed-trace replay | not benched yet (6.18.68: 87.0 / 93.8) |
+| `7.3.10.tsv` | 135 | 15,872 / 15,872 B | QEMU fixed-trace replay | not benched yet (7.3.9: 88.7 / 93.6) |
 
-Both were benched on 2026-12-18 (`3-Main-SoC-Realtek-RTL8196E/CHANGELOG.md`).
+The 2026-12-24 campaigns (same settings as below, platform v1.5.0) gave, in kernel
+I-cache misses per receiver MiB:
+
+| Placement | TX mean | RX |
+|---|---:|---:|
+| 6.18.70 empty | 266,791 | 278,558 |
+| 6.18.70 optimized (127 sections, 15,872 B) | 138,504 | 127,862 |
+| 7.3.10 empty | 249,658 | 228,628 |
+| 7.3.10 optimized (135 sections, 15,872 B) | 140,511 | 136,204 |
+
+Neither has a previous-policy row: the 6.18.68 policy needs 15,900 bytes on 6.18.70, and
+the 7.3.9 policy names `ip_mtu_locked`, which 7.3.10 no longer has as a section.
+
+The policies before them, 6.18.68 and 7.3.9, were benched on 2026-12-18
+(`3-Main-SoC-Realtek-RTL8196E/CHANGELOG.md`).
 On 7.3.9 a paired session against the previous, profile-selected policy gave
 +4.7, +4.8 and +4.9 Mbit/s TX with RX unchanged (3 rounds). No text layout is
 recorded for either release.
