@@ -67,16 +67,22 @@ but cost more on TCP (TX +2.4 %, RX +10 %), and the platform's cost model predic
 of 0.7 to 1.1 % in TCP TX and 2 to 4 % in TCP RX with 8 streams; that policy was not tried
 on hardware.
 
-`run_replay_campaign.sh` captures and weighs TCP only. This selection used a modified copy
-of the tools here: the same capture with `iperf3 -u -b 0 -R` for UDP TX, and the weighted
-UDP term added to the objective of the search.
+To repeat it, run the campaign below with `REPLAY_UDP_TX_WEIGHT=0.1` and
+`REPLAY_BASELINE` naming the v4.9.2 policy
+(`git show v4.9.2:<path of policies/6.18.70.tsv>`). What was checked on 2026-12-27:
 
-On the same traces the search always gives this policy again. On new ones it gives a close
-neighbour, because no two captures carry the same traffic: six traces captured again on
-2026-12-27 on an idle host gave 133 sections, 130 of them in common. Scored on those new
-traces, the shipped policy is within 0.2 % of that neighbour's objective and saves 13.5 % of
-the UDP TX misses of the v4.9.2 policy. The v4.9.2 policy varies in the same way (119 of its
-127 sections found again).
+- On the same traces the search gives exactly this policy, and exactly the v4.9.2 policy
+  without the UDP traces.
+- On new traces it gives a close neighbour, because no two captures carry the same traffic:
+  six traces captured again on an idle host gave 133 sections, 130 of them in common with
+  the shipped 134. Misses on those new traces, against the v4.9.2 policy:
+
+  | Policy | TCP TX | TCP RX | UDP TX |
+  |---|---:|---:|---:|
+  | shipped | +0.5 % | +3.7 % | −13.5 % |
+  | neighbour | +0.3 % | +3.8 % | −13.1 % |
+
+  The shipped policy is the one measured on the gateway; the neighbour was not.
 
 The 7.3.10 policy is still selected on TCP traces only.
 
@@ -136,6 +142,17 @@ the RLX4181 I-cache (2-way, 512 sets, 16-byte lines, LRU):
 J(S) = mean(TX misses / MiB) + 0.1 × mean(RX misses / MiB)
 ```
 
+UDP can weigh in too (off by default). Its misses per MiB are several times those of
+TCP, so they are first scaled to TCP TX, using the misses of a baseline policy `B`
+(normally the shipped one) on the same traces:
+
+```text
+J(S) += w_ut × UDP_TX(S) × TX(B) / UDP_TX(B) + w_ur × UDP_RX(S) × TX(B) / UDP_RX(B)
+```
+
+A UDP weight therefore reads as a share of the TCP TX weight. UDP RX is counted per
+MiB that iperf3 received: the misses of dropped datagrams count, their bytes do not.
+
 The model has no refill cost, D-cache, DMA or timing feedback, and no calibrated
 conversion from misses to Mbit/s: it ranks placements, the bench decides.
 
@@ -193,7 +210,10 @@ Add `PLATFORM_UNPINNED=1` when the platform checkout is not at `platform.pin`
    reduction per aligned byte, then local exchanges (add, remove, 1↔1, 2↔1,
    1↔2). The final counters are checked against the platform's sequential
    replay. `REPLAY_THREADS` (default 8) and `REPLAY_RX_WEIGHT` (default 0.1)
-   tune it. Output: `search/candidate.tsv`, census, scores, `inputs.json`.
+   tune it. `REPLAY_BASELINE=<policy.tsv>` adds one UDP TX (unlimited rate) and
+   one UDP RX (100 Mbit/s offered) capture, weighted by `REPLAY_UDP_TX_WEIGHT`
+   and `REPLAY_UDP_RX_WEIGHT` (default 0); the search then needs about 6 GB of
+   memory. Output: `search/candidate.tsv`, census, scores, `inputs.json`.
 4. **Candidate build and linked replay** — the policy is linked into a real
    image (`candidate.img`); replaying the linked ELF must give exactly the
    miss counts the search predicted.

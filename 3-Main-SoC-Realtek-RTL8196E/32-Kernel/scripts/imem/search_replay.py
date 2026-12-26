@@ -15,6 +15,8 @@ import sys
 import tempfile
 
 SOURCE = Path(__file__).resolve().parent / 'replay-search'
+# Order known to replay-search/engine.h
+CLASSES = ('TX', 'RX', 'UDP_TX', 'UDP_RX')
 
 
 def digest(path):
@@ -68,6 +70,15 @@ def compile_tool(work, name, size, phases):
     subprocess.run(command, check=True)
 
 
+def baseline_ids(path, pool):
+    number = {(r['object'], r['section']): i for i, r in enumerate(pool, 1)}
+    names = [tuple(line.split()) for line in path.read_text().splitlines() if line and line[0] != '#']
+    missing = [name for name in names if name not in number]
+    if missing or not names:
+        raise ValueError(f'{path}: sections outside the pool: {missing}')
+    return [number[name] for name in names]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--platform', type=Path, required=True)
@@ -77,13 +88,23 @@ def main():
     parser.add_argument('--cross', required=True, help='absolute cross compiler prefix')
     parser.add_argument('--tx', type=Path, action='append', required=True)
     parser.add_argument('--rx', type=Path, action='append', required=True)
+    parser.add_argument('--udp-tx', type=Path, action='append', default=[])
+    parser.add_argument('--udp-rx', type=Path, action='append', default=[])
     parser.add_argument('--rx-weight', type=float, default=.1)
+    parser.add_argument('--udp-tx-weight', type=float, default=0., help='share of the TCP TX weight, see --baseline')
+    parser.add_argument('--udp-rx-weight', type=float, default=0., help='share of the TCP TX weight, see --baseline')
+    parser.add_argument('--baseline', type=Path, help='policy whose misses per MiB scale the UDP classes to TCP TX')
     parser.add_argument('--threads', type=int, default=min(8, os.cpu_count() or 1))
     args = parser.parse_args()
-    if not math.isfinite(args.rx_weight) or args.rx_weight < 0 or args.threads < 1:
+    udp_weights = [args.udp_tx_weight, args.udp_rx_weight]
+    if any(not math.isfinite(w) or w < 0 for w in [args.rx_weight, *udp_weights]) or args.threads < 1:
         parser.error('invalid weight or thread count')
+    if any(w and not paths for w, paths in zip(udp_weights, (args.udp_tx, args.udp_rx))):
+        parser.error('a UDP weight needs a capture of its class')
+    if any(udp_weights) and not args.baseline:
+        parser.error('UDP weights need --baseline')
     platform, build, work, kit = (p.resolve() for p in (args.platform,args.build,args.out,args.kit))
-    captures = [(p.resolve(), direction) for direction, paths in [('TX',args.tx),('RX',args.rx)] for p in paths]
+    captures = [(p.resolve(), direction) for direction, paths in zip(CLASSES, (args.tx, args.rx, args.udp_tx, args.udp_rx)) for p in paths]
     if len({p for p,_ in captures}) != len(captures):
         parser.error('duplicate capture')
     work.mkdir(parents=True, mode=0o700)
@@ -95,8 +116,9 @@ def main():
     replay = platform/'tests/qemu/icache/replay.py'
     for path, direction in captures:
         meta = json.loads((path/'capture.json').read_text())
-        if meta['kernel_sha256'] != baseline or meta['direction'] != direction:
-            raise ValueError(f'{path}: wrong reference or direction')
+        if meta['kernel_sha256'] != baseline or \
+                ('UDP_' if meta.get('protocol') == 'UDP' else '') + meta['direction'] != direction:
+            raise ValueError(f'{path}: wrong reference, protocol or direction')
         current_settings = {key: meta.get(key) for key in ('flash_sha256', 'qemu_sha256',
                             'plugin_sha256', 'seconds', 'shift')}
         if settings is None:
@@ -108,13 +130,13 @@ def main():
             raise ValueError(f'{path}: invalid receiver volume')
         result = json.loads(subprocess.check_output([sys.executable,str(replay),str(path),'--out',str(kit),'--kernel',str(kernel),'--nm',args.cross+'nm'],text=True))
         baseline_misses.append(result['reference']['k_miss'])
-        volumes.append(f'{volume:.17g} {int(direction=="RX")}')
+        volumes.append(f'{volume:.17g} {CLASSES.index(direction)}')
         trace = [path/f'fetch.{i}.gz' for i in range(2)]
         trace_paths.extend(str(p) for p in trace)
         metadata.append(dict(directory=str(path), direction=direction, receiver_bytes=meta['receiver_bytes'],
                              capture_sha256=digest(path/'capture.json'),
                              sha256={p.name: digest(p) for p in trace}))
-    (work/'inputs.json').write_text(json.dumps(dict(reference_sha256=baseline, reference=str(build), platform=str(platform), revision=subprocess.check_output(['git','-C',str(platform),'rev-parse','HEAD'],text=True).strip(), rx_weight=args.rx_weight, capture_settings=settings, captures=metadata),indent=2)+'\n')
+    (work/'inputs.json').write_text(json.dumps(dict(reference_sha256=baseline, reference=str(build), platform=str(platform), revision=subprocess.check_output(['git','-C',str(platform),'rev-parse','HEAD'],text=True).strip(), rx_weight=args.rx_weight, udp_tx_weight=args.udp_tx_weight, udp_rx_weight=args.udp_rx_weight, baseline=args.baseline and args.baseline.read_text(), capture_settings=settings, captures=metadata),indent=2)+'\n')
     rows = census(platform, build, args.cross)
     eligible = [r for r in rows if not r['reason']]
     phases = len(captures)
@@ -144,7 +166,9 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     pool_file(work,pool)
-    (work/'vol.txt').write_text(str(args.rx_weight)+'\n'+'\n'.join(volumes)+'\n')
+    def write_weights(*weights):
+        (work/'vol.txt').write_text(' '.join(f'{w:.17g}' for w in weights)+'\n'+'\n'.join(volumes)+'\n')
+    write_weights(1, args.rx_weight, 0, 0)
     print(f'{len(pool)} observed, movable sections across {phases} transfers',flush=True)
     for name in ('split','greedy','local','verify'):
         compile_tool(work,name,len(pool),phases)
@@ -155,6 +179,16 @@ def main():
     empty = list(map(int,verify('step0.ids').strip().split(',')[1:]))
     if empty != baseline_misses:
         raise ValueError(f'per-set replay mismatch: {empty} != {baseline_misses}')
+    if any(udp_weights):
+        # Misses per MiB differ between classes: scale UDP so that a weight reads as a share of TCP TX.
+        (work/'baseline.ids').write_text(' '.join(map(str, baseline_ids(args.baseline, pool)))+'\n')
+        misses = map(int, verify('baseline.ids').strip().split(',')[1:])
+        per_mib = {name: [] for name in CLASSES}
+        for count, line in zip(misses, volumes):
+            volume, index = line.split()
+            per_mib[CLASSES[int(index)]].append(count/float(volume))
+        mean = {name: sum(v)/len(v) for name, v in per_mib.items() if v}
+        write_weights(1, args.rx_weight, *(w and w*mean['TX']/mean[name] for w, name in zip(udp_weights, CLASSES[2:])))
     subprocess.run([str(work/'greedy')],cwd=work,check=True)
     subprocess.run([str(work/'local')],cwd=work,check=True)
     # Compare independently computed full sequential replay with the optimized search.
@@ -174,10 +208,11 @@ def main():
         if oracle != int(predicted[f'misses{index}']):
             raise ValueError(f'{path}: platform oracle mismatch')
     with (work/'candidate.tsv').open('w') as stream:
-        stream.write(f'# RTL8196E production I-MEM policy v1\n# Experimental fixed-trace selection, RX weight {args.rx_weight}. Hardware confirmation pending.\n')
+        stream.write(f'# RTL8196E production I-MEM policy v1\n# Experimental fixed-trace selection, weights RX {args.rx_weight}, UDP TX {args.udp_tx_weight}, UDP RX {args.udp_rx_weight}. Hardware confirmation pending.\n')
         for row in selected:
             stream.write(f"{row['object']}\t{row['section']}\n")
-    print(f"Candidate: {len(selected)} sections, {predicted['bytes']} bytes; TX {predicted['TX']}, RX {predicted['RX']} misses/MiB")
+    print(f"Candidate: {len(selected)} sections, {predicted['bytes']} bytes; misses/MiB " +
+          ', '.join(f'{name} {predicted[name]}' for name in CLASSES))
 
 
 if __name__ == '__main__':

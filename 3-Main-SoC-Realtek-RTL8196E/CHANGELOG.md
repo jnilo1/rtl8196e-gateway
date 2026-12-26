@@ -27,6 +27,9 @@ rootfs (33-), and userdata (34-).
   is slightly exceeded (−0.55 %), and the maintainer accepted it for the UDP TX gain. The
   loss, 0.5 Mbit/s, stays within the release rule (TCP TX median less than 2 Mbit/s below
   the previous release); the release bench itself is still to be run.
+- `scripts/imem/run_replay_campaign.sh` can capture and weigh UDP (`REPLAY_BASELINE`,
+  `REPLAY_UDP_TX_WEIGHT`, `REPLAY_UDP_RX_WEIGHT`). Off by default: a campaign without them
+  stays on TCP only.
 - Not covered: the 7.3.10 policy is still the one selected on TCP traces only. The Sengled
   6.18 kernel was built with the new policy and passed the structural checks of the build;
   it was not booted.
