@@ -70,6 +70,20 @@ Notes:
   all four pairs. RX: 48.2 against 47.7, +1.2 % (−0.2 to +2.6 %), no drop. The RX mean of
   a boot moves between 46.9 and 49.1 Mbit/s: the 3 RX runs of a release bench cannot show
   a difference of 2–3 %.
+- After v4.9.2, the I-MEM policy of 6.18.70 was selected again, this time with a UDP TX
+  trace (`scripts/imem/README.md`). Paired session of 2026-12-26 against the v4.9.2 image:
+  same protocol as the previous note, order ABBA BAAB, plus 6 TCP TX and 4 TCP RX runs of
+  20 s per boot, no TCP retransmission. Same sources, only the placement differs:
+
+  | Mbit/s | v4.9.2 policy | New policy | Difference | 95 % interval |
+  |---|---:|---:|---:|---:|
+  | UDP TX | 34.9 | 38.2 | +9.4 % | +8.0 to +10.8 % |
+  | UDP RX | 48.2 | 47.1 | −2.3 % | −4.7 to +0.05 % |
+  | TCP TX | 86.0 | 85.5 | −0.55 % | −1.10 to −0.01 % |
+  | TCP RX | 93.5 | 93.5 | −0.02 % | −0.3 to +0.3 % |
+
+  The limit set beforehand for TCP TX, a mean loss of 0.5 %, is slightly exceeded; the
+  maintainer accepted it. The UDP RX loss is likely, not proven.
 
 ## Development line (Linux 7.x, experimental)
 
@@ -149,6 +163,11 @@ is made from the released `vmlinux` before its bench. Medians, Mbit/s:
   does, since 2026-12-24, two days after the costs were fitted. With the iperf3 of this
   release, which has none, the model gives 53.5 on 6.18.68. That iperf3 has not been
   benched on a gateway.
+- The policy change after v4.9.2 was predicted before its paired test, with the model of the
+  platform's `dev` branch (f060904), 16 passes per kernel, mean change ± standard error:
+  UDP TX +9.1 ± 0.3 % (measured +9.4), UDP RX −1.8 ± 0.6 % (−2.3), TCP TX −0.1 ± 0.4 %
+  (−0.55), TCP RX with 8 streams 0.0 ± 0.5 % (not measured; one stream: −0.02). One UDP TX
+  pass of the v4.9.2 kernel carried almost no traffic and is left out.
 - Exact values, digests and commands: `qemu_predictions.tsv`.
 
 | Kernel I-cache misses per MiB, released policy | TCP TX | TCP RX |

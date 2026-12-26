@@ -114,6 +114,8 @@ build kernels with an empty I-MEM window.
 - [ ] One I-MEM policy per kernel line, for the exact point release
       (`32-Kernel/scripts/imem/policies/<version>.tsv`), after the structural checks of the
       build. A failed check reopens the campaign; it is never waived.
+- [ ] The selection of each policy counts a UDP TX trace besides the TCP ones: a policy
+      selected on TCP only cost UDP TX in v4.9.2.
 - [ ] If the toolchain fingerprint changed: toolchain rebuilt, then every committed program
       of `33-Rootfs/` and `34-Userdata/`, and the bootloader compared with the committed one.
 - [ ] Release bench on a gateway, for each kernel line, from a fresh flash and boot

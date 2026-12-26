@@ -36,10 +36,49 @@ the build does. The bench gateway runs this firmware, with `iperf3` in
 
 | Policy | Sections | Occupation | Selected by | Release bench (TX / RX, Mbit/s) |
 |---|---:|---:|---|---|
-| `6.18.70.tsv` | 127 | 15,872 / 15,872 B | QEMU fixed-trace replay | 86.8 / 93.8 (6.18.68: 87.0 / 93.8) |
+| `6.18.70.tsv` | 134 | 15,872 / 15,872 B | QEMU fixed-trace replay, UDP TX included | not run yet; paired test: 85.5 / 93.5 (v4.9.2 policy: 86.0 / 93.5) |
 | `7.3.10.tsv` | 135 | 15,872 / 15,872 B | QEMU fixed-trace replay | 90.2 / 93.9 (7.3.9: 88.7 / 93.6) |
 
-Both were benched on 2026-12-24 (`../../PERFORMANCE.md`).
+7.3.10 was benched on 2026-12-24, the paired test of 6.18.70 is of 2026-12-26
+(`../../PERFORMANCE.md`).
+
+The 6.18.70 policy replaces the one of v4.9.2 (127 sections), which was selected on TCP
+traces only and cost 1.9 % of UDP TX against v4.9.1. It minimizes, on the traces of the
+2026-12-24 campaign plus one 20-second UDP TX trace of the same empty-window kernel:
+
+```text
+J(S) = TCP_TX(S) + 0.1 × TCP_RX(S) + 0.1 × UDP_TX(S) × TCP_TX(B) / UDP_TX(B)
+```
+
+in misses per receiver MiB, `B` being the v4.9.2 policy. The ratio brings UDP, whose misses
+per MiB are several times those of TCP, to the scale of TCP TX. Kernel I-cache misses per
+receiver MiB (UDP RX has no weight; the last column is a second UDP TX trace, not used by
+the search):
+
+| 6.18.70 placement | TCP TX mean | TCP RX | UDP TX | UDP RX | UDP TX, second trace |
+|---|---:|---:|---:|---:|---:|
+| empty | 266,791 | 278,558 | 1,166,199 | 872,857 | 1,160,340 |
+| v4.9.2 (127 sections) | 138,504 | 127,862 | 970,221 | 447,656 | 946,996 |
+| shipped (134 sections) | 139,413 | 132,569 | 838,286 | 475,540 | 818,329 |
+
+The two UDP TX weights tried were 0.1 and 0.25, without a finer sweep: nothing shows that
+0.1 is the best value. At 0.25 the search saved more UDP TX misses (−27 % against v4.9.2)
+but cost more on TCP (TX +2.4 %, RX +10 %), and the platform's cost model predicted a loss
+of 0.7 to 1.1 % in TCP TX and 2 to 4 % in TCP RX with 8 streams; that policy was not tried
+on hardware.
+
+`run_replay_campaign.sh` captures and weighs TCP only. This selection used a modified copy
+of the tools here: the same capture with `iperf3 -u -b 0 -R` for UDP TX, and the weighted
+UDP term added to the objective of the search.
+
+On the same traces the search always gives this policy again. On new ones it gives a close
+neighbour, because no two captures carry the same traffic: six traces captured again on
+2026-12-27 on an idle host gave 133 sections, 130 of them in common. Scored on those new
+traces, the shipped policy is within 0.2 % of that neighbour's objective and saves 13.5 % of
+the UDP TX misses of the v4.9.2 policy. The v4.9.2 policy varies in the same way (119 of its
+127 sections found again).
+
+The 7.3.10 policy is still selected on TCP traces only.
 
 The 2026-12-24 campaigns (same settings as below, platform v1.5.0) gave, in kernel
 I-cache misses per receiver MiB:
@@ -47,7 +86,7 @@ I-cache misses per receiver MiB:
 | Placement | TX mean | RX |
 |---|---:|---:|
 | 6.18.70 empty | 266,791 | 278,558 |
-| 6.18.70 optimized (127 sections, 15,872 B) | 138,504 | 127,862 |
+| 6.18.70 optimized, v4.9.2 policy (127 sections, 15,872 B) | 138,504 | 127,862 |
 | 7.3.10 empty | 249,658 | 228,628 |
 | 7.3.10 optimized (135 sections, 15,872 B) | 140,511 | 136,204 |
 
@@ -112,6 +151,9 @@ conversion from misses to Mbit/s: it ranks placements, the bench decides.
 - `ip`, `tc`, host `iperf3`, `mksquashfs`, a C++17 compiler with OpenMP and zlib
   (the search engine in `replay-search/` is compiled per run).
 - Static Lexra builds of BusyBox and iperf3 for the QEMU guest.
+- An idle host during the captures: the guest runs against the wall clock, so another load
+  changes how much traffic it carries, and with it the trace. Compare the received bytes of
+  each capture with those of an earlier campaign. Search and replay do not depend on the load.
 - Several GB of free space on a private local filesystem (compressed traces,
   per-set streams, two kernel builds); check `df -h` before starting.
 
