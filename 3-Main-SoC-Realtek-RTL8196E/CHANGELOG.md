@@ -6,6 +6,35 @@ rootfs (33-), and userdata (34-).
 
 ---
 
+## [Unreleased]
+
+### Kernel — Linux 6.18: I-MEM policy selected with UDP transmit
+
+- `scripts/imem/policies/6.18.70.tsv` is selected again and recovers the UDP transmit rate
+  that v4.9.2 lost. Main cause of that loss: the v4.9.2 policy was selected on TCP traces
+  only, and left `rtl8196e_ring_tx_reclaim` and other functions of the UDP transmit path out of
+  the on-chip memory. The new selection also counts a UDP TX trace, at a weight of 0.1
+  (method: `scripts/imem/README.md`). 134 sections, 15872/15872 bytes (before: 127
+  sections, same size). Sources and configuration are those of v4.9.2.
+- Paired test against the v4.9.2 image on a Lidl gateway, 2026-12-26, 4 pairs of freshly
+  flashed boots, analysis fixed beforehand, mean and 95 % interval of the difference:
+  - UDP TX: 34.9 → 38.2 Mbit/s, +9.4 % (+8.0 to +10.8 %).
+  - TCP TX: 86.0 → 85.5 Mbit/s, −0.55 % (−1.10 to −0.01 %).
+  - UDP RX, 100 Mbit/s offered: 48.2 → 47.1 Mbit/s, −2.3 % (−4.7 to +0.05 %). A loss is
+    likely, not proven.
+  - TCP RX: 93.5 Mbit/s for both, −0.02 % (−0.3 to +0.3 %).
+- **Exception.** The limit set before that test was a mean TCP TX loss of 0.5 % at most. It
+  is slightly exceeded (−0.55 %), and the maintainer accepted it for the UDP TX gain. The
+  loss, 0.5 Mbit/s, stays within the release rule (TCP TX median less than 2 Mbit/s below
+  the previous release); the release bench itself is still to be run.
+- Not covered: the 7.3.10 policy is still the one selected on TCP traces only. The Sengled
+  6.18 kernel was built with the new policy and passed the structural checks of the build;
+  it was not booted.
+- The kernel images in this tree are still those of v4.9.2, with the previous policy. They
+  are rebuilt at the release.
+
+---
+
 ## [4.9.2] - 2026-12-24
 
 ### Kernel — rtl8196e-linux v1.5.0, Linux 6.18.68 → 6.18.70 and 7.3.9 → 7.3.10, new I-MEM policies on both lines
