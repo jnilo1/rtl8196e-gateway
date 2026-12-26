@@ -10,7 +10,9 @@ void save(Policy p, string name) {
 void printM(ostream &out, M m) {
     for (int64_t x : m.a)
         out << "," << x;
-    out << "," << tx(m) << "," << rx(m) << "," << score(m);
+    for (int c = 0; c < classes; c++)
+        out << "," << mean(m, c);
+    out << "," << score(m);
 }
 int main() {
     load();
@@ -20,7 +22,7 @@ int main() {
     log << setprecision(12) << "step,last,bytes,";
     for (int i = 0; i < phases; i++)
         log << "misses" << i << ",";
-    log << "TX,RX,objective\n";
+    log << "TX,RX,UDP_TX,UDP_RX,objective\n";
     M expect;
     int prev = 0;
     for (int step = 0;; step++) {
@@ -52,7 +54,7 @@ int main() {
             out << setprecision(12) << "id,";
             for (int i = 0; i < phases; i++)
                 out << "misses" << i << ",";
-            out << "TX,RX,objective\n";
+            out << "TX,RX,UDP_TX,UDP_RX,objective\n";
         }
         for (int i = 1; i <= K; i++) {
             if (!step) {
