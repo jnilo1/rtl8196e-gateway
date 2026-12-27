@@ -111,7 +111,7 @@ choice (`kernel/files-<line>/arch/mips/realtek/Kconfig`).
 
 The script checks the platform checkout and the toolchain, then the platform's build will:
 1. Download the pinned Linux source of the selected line (if not present)
-2. Apply all patches from the platform's `kernel/patches-<line>/`, then the release's text layout pads when `scripts/imem/layouts/<KERNEL_VERSION>/` exists here (none exists for the pinned 6.18.70 and 7.3.10)
+2. Apply all patches from the platform's `kernel/patches-<line>/`, then the release's text layout pads when `scripts/imem/layouts/<KERNEL_VERSION>/` exists here (none exists for the pinned 6.18.71 and 7.3.11)
 3. Overlay Realtek platform files from the platform's `kernel/files-<line>/`
 4. Compile the kernel with this directory's `config-<line>-realtek.txt`
 5. Apply the exact point release's versioned I-MEM policy, when present

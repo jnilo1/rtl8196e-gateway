@@ -8,8 +8,38 @@ rootfs (33-), and userdata (34-).
 
 ## [Unreleased]
 
-### Kernel — Linux 6.18.70 → 6.18.71 and 7.3.10 → 7.3.11, new I-MEM policies on both lines
+## [4.9.3] - 2026-12-27
 
+### Userdata — otbr-agent no longer crashes (#187)
+
+- In v4.9.2, the Thread border router (`otbr-agent`) could stop with a bus error and restart
+  in a loop. Cause: the compiler of rtl8196e-linux v1.5.0. The RLX4181 does not wait for a
+  load: the instruction that follows it still reads the old value of the register. In some
+  functions the compiler put an `ll` right after the load of its address. v4.9.2 is the
+  first release with the fault, and otbr-agent the only one of its 12 programs that has it,
+  in 15 places.
+- Fixed in rtl8196e-linux v1.6.0, which also brings `toolchain/check_load_delay.py`: it
+  reads the machine code of a program and lists such places. None is left in the 12 programs
+  (busybox, dropbearmulti, ethtool, iperf3, boothold, nano, ot-ctl, otbr-agent, keepalive,
+  linkwatch, netwatch, s40button).
+- All 12 programs were rebuilt with the corrected toolchain (fingerprint `18e53922`). Only
+  otbr-agent changes in code; busybox differs by 9 bytes outside its code, and the ten others
+  are the files of v4.9.2. The bootloader rebuilds byte-identical.
+- If you use a Thread border router with v4.9.2, update. The Zigbee modes are not concerned.
+- Test of the rebuilt otbr-agent on a gateway: to be added here before the release.
+
+### Kernel — rtl8196e-linux v1.6.0, Linux 6.18.70 → 6.18.71 and 7.3.10 → 7.3.11, new I-MEM policies on both lines
+
+- `platform.pin` moves from rtl8196e-linux v1.5.0 (f831e25) to v1.6.0 (0f2831f), across
+  v1.5.1. The gateway's kernel configurations do not change. Besides the point releases, the
+  kernel side brings (details in the platform's `CHANGELOG.md`):
+  - SPI driver 1.4: the flash is read and written at 25.9 MHz instead of 19.4;
+  - interrupt controller driver 1.4: the cascaded handler leaves Timer 0 to its own line;
+  - Ethernet driver 2.28: a program sending UDP as fast as it can no longer stops when the
+    board receives nothing;
+  - watchdog driver 1.13: the `last reset:` line of the boot log tells a power-on from a
+    watchdog timeout or reboot;
+  - string functions that no longer read past the end of a string.
 - `scripts/imem/policies/6.18.71.tsv` (138 sections, 15868/15872 bytes) and `7.3.11.tsv`
   (120 sections, 15868/15872 bytes), selected on the kernels they ship with, on TCP and UDP
   traces in both directions, with priority to TCP TX (method: `scripts/imem/README.md`). They
@@ -18,12 +48,16 @@ rootfs (33-), and userdata (34-).
   - 6.18.71: TCP TX +0.2 ± 0.5 %, TCP RX unchanged, UDP TX +7.4 ± 0.3 %, UDP RX +1.3 ± 0.6 %.
   - 7.3.11: TCP TX −1.3 ± 0.6 %, TCP RX −0.2 ± 0.1 % with 1 stream and −1.7 ± 0.7 % with 8,
     UDP TX +2.4 ± 0.2 %, UDP RX +7.5 ± 1.6 %.
-- Each kernel started 9 times under QEMU from the gateway's loader and flash copy. Not
-  covered: no bench on a gateway yet, and the Sengled kernels were not built.
-- `platform.pin` still names v1.5.0 (6.18.70, 7.3.10): it moves to the platform release that
-  carries these kernels. Until then a build finds no policy for its point release.
 
-### Kernel — Linux 6.18.70: I-MEM policy selected with UDP transmit (replaced by the one above)
+  These errors only cover the spread between passes. The platform trusts a predicted change
+  from 3 % (5 % for UDP RX), so the TCP changes, UDP RX on 6.18.71 and UDP TX on 7.3.11 are
+  left to the bench.
+- Release bench on a gateway: figures to be added here before the release.
+- The four images were started under QEMU from a complete flash image of this release, with
+  their own bootloader, rootfs and userdata: both boards, both lines, no kernel warning. The
+  Sengled images were not run on a board.
+
+### Kernel — Linux 6.18.70: I-MEM policy selected with UDP transmit (never released, replaced by the one above)
 
 - `scripts/imem/policies/6.18.70.tsv` is selected again and recovers the UDP transmit rate
   that v4.9.2 lost. Main cause of that loss: the v4.9.2 policy was selected on TCP traces
@@ -41,14 +75,12 @@ rootfs (33-), and userdata (34-).
 - **Exception.** The limit set before that test was a mean TCP TX loss of 0.5 % at most. It
   is slightly exceeded (−0.55 %), and the maintainer accepted it for the UDP TX gain. The
   loss, 0.5 Mbit/s, stays within the release rule (TCP TX median less than 2 Mbit/s below
-  the previous release); the release bench itself is still to be run.
+  the previous release); that policy had no release bench.
 - `scripts/imem/run_replay_campaign.sh` can capture and weigh UDP (`REPLAY_BASELINE`,
   `REPLAY_UDP_TX_WEIGHT`, `REPLAY_UDP_RX_WEIGHT`). Off by default: a campaign without them
   stays on TCP only.
 - Not covered: the Sengled 6.18 kernel was built with the new policy and passed the
   structural checks of the build; it was not booted.
-- The kernel images in this tree are still those of v4.9.2, with the previous policy. They
-  are rebuilt at the release.
 
 ---
 

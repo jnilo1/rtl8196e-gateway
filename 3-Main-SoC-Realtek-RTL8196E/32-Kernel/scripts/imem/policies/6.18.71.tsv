@@ -1,7 +1,7 @@
 # RTL8196E production I-MEM policy v1
 # Linux 6.18.71; 138 sections; linked occupation 15868/15872 bytes.
 # Selected on 12 QEMU traces of 6.18.71 on rtl8196e-linux 4b7e335 (TCP and UDP, both directions; TCP TX first, UDP TX kept);
-# not benched on a gateway yet (../README.md).
+# method, simulation and bench: ../README.md.
 arch/mips/realtek/irq-dispatch.o	.text.plat_irq_dispatch
 arch/mips/kernel/irq.o	.text.do_IRQ
 arch/mips/mm/c-lexra.o	.text.rlx_flush_dcache_fast
