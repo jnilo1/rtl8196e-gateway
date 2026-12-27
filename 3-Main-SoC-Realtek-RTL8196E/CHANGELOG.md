@@ -26,7 +26,11 @@ rootfs (33-), and userdata (34-).
   otbr-agent changes in code; busybox differs by 9 bytes outside its code, and the ten others
   are the files of v4.9.2. The bootloader rebuilds byte-identical.
 - If you use a Thread border router with v4.9.2, update. The Zigbee modes are not concerned.
-- Test of the rebuilt otbr-agent on a gateway: to be added here before the release.
+- Checked on a Lidl gateway in Thread mode, 2026-12-27, kernel 6.18.71: the otbr-agent of
+  v4.9.2 died of SIGBUS 11 times in 3 min 30, idle or not; the rebuilt one ran 12 min 40 as the
+  same process, 11 of them as leader under REST requests, with no crash and stable memory. It
+  took its network back after two restarts of the service and a reboot. No Thread
+  device was attached, and no run lasted several hours.
 
 ### Kernel — rtl8196e-linux v1.6.0, Linux 6.18.70 → 6.18.71 and 7.3.10 → 7.3.11, new I-MEM policies on both lines
 
