@@ -78,7 +78,12 @@ rootfs (33-), and userdata (34-).
   the generation of the SSH host key, where the check stopped.
 - The images benched have the same code, at the same addresses, as those of this release; only
   the version string, the build stamp and the build-id differ.
-- Not tested: a full install of the final images on a gateway, and the Sengled images on a board.
+- After publication, a full upgrade to this release with `flash_install_rtl8196e.sh` on the same
+  Lidl gateway (6.18.71, Thread mode): bootloader, kernel and rootfs read back identical to the
+  image; configuration, SSH keys and Thread network kept; no kernel warning. After a reboot,
+  otbr-agent ran 10 min 30 as leader without a crash.
+- Not tested: a first installation over the original firmware, the 7.3.11 image as released
+  and the Sengled images on a board.
 
 ### Kernel — Linux 6.18.70: I-MEM policy selected with UDP transmit (never released, replaced by the one above)
 
