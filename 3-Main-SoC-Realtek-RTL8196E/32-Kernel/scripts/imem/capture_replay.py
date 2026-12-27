@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Capture one isolated TCP transfer with the platform RLX1 plugin."""
+"""Capture one isolated TCP or UDP transfer with the platform RLX1 plugin."""
 import argparse
 import hashlib
 import json
@@ -17,6 +17,8 @@ def main():
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--nm', required=True)
     parser.add_argument('--direction', choices=['TX','RX'], required=True)
+    parser.add_argument('--udp', action='store_true',
+                        help='UDP instead of TCP: unlimited rate for TX, 100 Mbit/s offered for RX')
     parser.add_argument('--seconds', type=int, default=20)
     parser.add_argument('--shift', type=int, default=4)
     parser.add_argument('--functional-only', action='store_true',
@@ -76,6 +78,8 @@ def main():
     try:
         sh('cat /proc/version >/dev/null')
         command=['iperf3','-c','192.168.1.1','-J','-t',str(args.seconds),'--repeating-payload']
+        if args.udp:
+            command += ['-u', '-b', '0' if args.direction == 'TX' else '100M']
         if args.direction == 'TX':
             command.append('-R')
         result=subprocess.run(command,capture_output=True,text=True,timeout=args.seconds+90,check=True)
@@ -93,11 +97,12 @@ def main():
         qemu_sha256=hashlib.sha256(args.qemu.read_bytes()).hexdigest(),
         plugin_sha256=hashlib.sha256((args.kit/'icache.so').read_bytes()).hexdigest(),
         symbols=sym, intervals=[] if args.functional_only else counters(stats),
-        direction=args.direction, receiver_bytes=volumes['bytes'],
+        direction=args.direction, protocol='UDP' if args.udp else 'TCP',
+        receiver_bytes=volumes['bytes'],
         seconds=args.seconds, shift=args.shift, command=command,
     )
     (args.out/'capture.json').write_text(json.dumps(meta,indent=2)+'\n')
-    print(f"{args.direction}: {volumes['bytes']} receiver bytes")
+    print(f"{meta['protocol']} {args.direction}: {volumes['bytes']} receiver bytes")
 
 
 if __name__ == '__main__':

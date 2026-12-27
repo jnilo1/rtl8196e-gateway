@@ -22,7 +22,7 @@ int main() {
     out << setprecision(12) << "round,bytes,count,";
     for (int i = 0; i < phases; i++)
         out << "misses" << i << ",";
-    out << "TX,RX,objective,flip1,flip2,flip3,gain\n";
+    out << "TX,RX,UDP_TX,UDP_RX,objective,flip1,flip2,flip3,gain\n";
     for (int iter = 0;; iter++) {
 #pragma omp parallel for schedule(dynamic)
         for (int j = 0; j < S; j++)

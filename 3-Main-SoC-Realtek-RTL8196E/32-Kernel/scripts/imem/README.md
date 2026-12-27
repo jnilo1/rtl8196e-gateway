@@ -36,10 +36,90 @@ the build does. The bench gateway runs this firmware, with `iperf3` in
 
 | Policy | Sections | Occupation | Selected by | Release bench (TX / RX, Mbit/s) |
 |---|---:|---:|---|---|
-| `6.18.70.tsv` | 127 | 15,872 / 15,872 B | QEMU fixed-trace replay | 86.8 / 93.8 (6.18.68: 87.0 / 93.8) |
-| `7.3.10.tsv` | 135 | 15,872 / 15,872 B | QEMU fixed-trace replay | 90.2 / 93.9 (7.3.9: 88.7 / 93.6) |
+| `6.18.71.tsv` | 138 | 15,868 / 15,872 B | QEMU traces, TCP and UDP in both directions | 87.3 / 93.8 (v4.9.2: 87.1 / 94.0) |
+| `7.3.11.tsv` | 120 | 15,868 / 15,872 B | QEMU traces, TCP and UDP in both directions | 89.7 / 93.8 (v4.9.2: 90.5 / 93.9) |
 
-Both were benched on 2026-12-24 (`../../PERFORMANCE.md`).
+Both were selected on 2026-12-27 on the kernels they are used with, once the sources were
+frozen (rtl8196e-linux 4b7e335), and benched the same day against the v4.9.2 kernels
+(`PERFORMANCE.md`; UDP TX +9.1 % on 6.18.71 and +3.0 % on 7.3.11). Per line:
+
+- **Traces:** empty-window kernel, six cases (TCP TX and RX with 1 and 8 streams, UDP TX and
+  RX), three 20-second captures per case at different memory offsets, two at a time on an
+  idle host. Two per case feed the search; the third is kept aside and only checks it.
+- **Score:** misses are turned into time per MiB, at 0.2 / 0.4 µs per miss for TCP TX with 1 / 8
+  streams, 0.155 / 0.35 for TCP RX, 0.165 for UDP TX and 0.19 for UDP RX. The shipped
+  policies weigh the relative gains 3, 1, 0.1, 0.2, 0.1 and 0.1 in that order. Limits, against
+  the v4.9.2 policy on the same kernel: no loss in TCP TX nor in TCP RX with 8 streams, at
+  most 1 % in TCP RX with 1 stream and in UDP RX, at least +7.5 % in UDP TX on 6.18 and no
+  loss on 7.3.
+- **Search:** a local search that exchanges sections, 340 s, started from the v4.9.2 policy, three
+  earlier 6.18.70 candidates and an empty window. It is not `run_replay_campaign.sh`, and its
+  program is not in this repository yet.
+- **Choice:** three candidates per line were simulated with the v4.9.2 kernels in one batch
+  (16 passes per case, the iperf3 of v4.9.2, the platform's frozen costs). The maintainer
+  chose the one that favours TCP. On 7.3.11 the two others gain more UDP (TX +17 and +25 %,
+  RX +33 and +25 %) but their TCP TX median falls 2.8 and 2.9 Mbit/s below v4.9.2, over the
+  2 Mbit/s of the release rule; the shipped one falls 1.1 below.
+
+Simulated means in Mbit/s, change ± one standard error:
+
+| Case | 6.18.70, v4.9.2 | 6.18.71 | Change | 7.3.10, v4.9.2 | 7.3.11 | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| TCP TX, 1 stream | 88.18 | 88.38 | +0.2 ± 0.5 % | 88.95 | 87.82 | −1.3 ± 0.6 % |
+| TCP TX, 8 streams | 71.70 | 71.88 | +0.3 ± 0.5 % | 75.47 | 76.22 | +1.0 ± 0.6 % |
+| TCP RX, 1 stream | 94.09 | 94.13 | 0.0 ± 0.1 % | 94.10 | 93.92 | −0.2 ± 0.1 % |
+| TCP RX, 8 streams | 91.73 | 92.31 | +0.6 ± 0.5 % | 91.34 | 89.80 | −1.7 ± 0.7 % |
+| UDP TX | 37.89 | 40.69 | +7.4 ± 0.3 % | 38.78 | 39.70 | +2.4 ± 0.2 % |
+| UDP RX, 100 Mbit/s offered | 66.15 | 67.02 | +1.3 ± 0.6 % | 64.68 | 69.51 | +7.5 ± 1.6 % |
+
+On the same new kernels, the v4.9.2 policies give −0.7 ± 0.5 % (6.18.71) and −3.2 ± 0.5 %
+(7.3.11) in TCP TX with 1 stream.
+
+### Earlier policies
+
+A 6.18.70 policy of 134 sections, never released, was selected after v4.9.2. The v4.9.2 one
+(127 sections) was selected on TCP traces only and cost 1.9 % of UDP TX against v4.9.1. The new one minimized, on the traces of the
+2026-12-24 campaign plus one 20-second UDP TX trace of the same empty-window kernel:
+
+```text
+J(S) = TCP_TX(S) + 0.1 × TCP_RX(S) + 0.1 × UDP_TX(S) × TCP_TX(B) / UDP_TX(B)
+```
+
+in misses per receiver MiB, `B` being the v4.9.2 policy. The ratio brings UDP, whose misses
+per MiB are several times those of TCP, to the scale of TCP TX. Kernel I-cache misses per
+receiver MiB (UDP RX has no weight; the last column is a second UDP TX trace, not used by
+the search):
+
+| 6.18.70 placement | TCP TX mean | TCP RX | UDP TX | UDP RX | UDP TX, second trace |
+|---|---:|---:|---:|---:|---:|
+| empty | 266,791 | 278,558 | 1,166,199 | 872,857 | 1,160,340 |
+| v4.9.2 (127 sections) | 138,504 | 127,862 | 970,221 | 447,656 | 946,996 |
+| after v4.9.2 (134 sections) | 139,413 | 132,569 | 838,286 | 475,540 | 818,329 |
+
+The two UDP TX weights tried were 0.1 and 0.25, without a finer sweep: nothing shows that
+0.1 is the best value. At 0.25 the search saved more UDP TX misses (−27 % against v4.9.2)
+but cost more on TCP (TX +2.4 %, RX +10 %), and the platform's cost model predicted a loss
+of 0.7 to 1.1 % in TCP TX and 2 to 4 % in TCP RX with 8 streams; that policy was not tried
+on hardware.
+
+To repeat it, run the campaign below with `REPLAY_UDP_TX_WEIGHT=0.1` and
+`REPLAY_BASELINE` naming the v4.9.2 policy
+(`git show v4.9.2:<path of policies/6.18.70.tsv>`). What was checked on 2026-12-27:
+
+- On the same traces the search gives exactly this policy, and exactly the v4.9.2 policy
+  without the UDP traces.
+- On new traces it gives a close neighbour, because no two captures carry the same traffic:
+  six traces captured again on an idle host gave 133 sections, 130 of them in common with
+  those 134. Misses on those new traces, against the v4.9.2 policy:
+
+  | Policy | TCP TX | TCP RX | UDP TX |
+  |---|---:|---:|---:|
+  | 134 sections | +0.5 % | +3.7 % | −13.5 % |
+  | neighbour | +0.3 % | +3.8 % | −13.1 % |
+
+  The policy of 134 sections is the one measured on the gateway; the neighbour was not.
+
+The 7.3.10 policy of v4.9.2 was selected on TCP traces only.
 
 The 2026-12-24 campaigns (same settings as below, platform v1.5.0) gave, in kernel
 I-cache misses per receiver MiB:
@@ -47,7 +127,7 @@ I-cache misses per receiver MiB:
 | Placement | TX mean | RX |
 |---|---:|---:|
 | 6.18.70 empty | 266,791 | 278,558 |
-| 6.18.70 optimized (127 sections, 15,872 B) | 138,504 | 127,862 |
+| 6.18.70 optimized, v4.9.2 policy (127 sections, 15,872 B) | 138,504 | 127,862 |
 | 7.3.10 empty | 249,658 | 228,628 |
 | 7.3.10 optimized (135 sections, 15,872 B) | 140,511 | 136,204 |
 
@@ -97,6 +177,17 @@ the RLX4181 I-cache (2-way, 512 sets, 16-byte lines, LRU):
 J(S) = mean(TX misses / MiB) + 0.1 × mean(RX misses / MiB)
 ```
 
+UDP can weigh in too (off by default). Its misses per MiB are several times those of
+TCP, so they are first scaled to TCP TX, using the misses of a baseline policy `B`
+(normally the shipped one) on the same traces:
+
+```text
+J(S) += w_ut × UDP_TX(S) × TX(B) / UDP_TX(B) + w_ur × UDP_RX(S) × TX(B) / UDP_RX(B)
+```
+
+A UDP weight therefore reads as a share of the TCP TX weight. UDP RX is counted per
+MiB that iperf3 received: the misses of dropped datagrams count, their bytes do not.
+
 The model has no refill cost, D-cache, DMA or timing feedback, and no calibrated
 conversion from misses to Mbit/s: it ranks placements, the bench decides.
 
@@ -112,6 +203,9 @@ conversion from misses to Mbit/s: it ranks placements, the bench decides.
 - `ip`, `tc`, host `iperf3`, `mksquashfs`, a C++17 compiler with OpenMP and zlib
   (the search engine in `replay-search/` is compiled per run).
 - Static Lexra builds of BusyBox and iperf3 for the QEMU guest.
+- An idle host during the captures: the guest runs against the wall clock, so another load
+  changes how much traffic it carries, and with it the trace. Compare the received bytes of
+  each capture with those of an earlier campaign. Search and replay do not depend on the load.
 - Several GB of free space on a private local filesystem (compressed traces,
   per-set streams, two kernel builds); check `df -h` before starting.
 
@@ -151,7 +245,10 @@ Add `PLATFORM_UNPINNED=1` when the platform checkout is not at `platform.pin`
    reduction per aligned byte, then local exchanges (add, remove, 1↔1, 2↔1,
    1↔2). The final counters are checked against the platform's sequential
    replay. `REPLAY_THREADS` (default 8) and `REPLAY_RX_WEIGHT` (default 0.1)
-   tune it. Output: `search/candidate.tsv`, census, scores, `inputs.json`.
+   tune it. `REPLAY_BASELINE=<policy.tsv>` adds one UDP TX (unlimited rate) and
+   one UDP RX (100 Mbit/s offered) capture, weighted by `REPLAY_UDP_TX_WEIGHT`
+   and `REPLAY_UDP_RX_WEIGHT` (default 0); the search then needs about 6 GB of
+   memory. Output: `search/candidate.tsv`, census, scores, `inputs.json`.
 4. **Candidate build and linked replay** — the policy is linked into a real
    image (`candidate.img`); replaying the linked ELF must give exactly the
    miss counts the search predicted.

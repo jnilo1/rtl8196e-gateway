@@ -19,6 +19,7 @@ Toolchain component versions at each release:
 | **v3.0.0** | **1.28.0** | **2.45.1** | **15.2.0** | **1.2.6** | **6.16** |
 | v4.9.0 | **1.29.0** | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
 | v4.9.2 | 1.29.0 | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
+| v4.9.3 | 1.29.0 | 2.45.1 | 15.2.0 | 1.2.6 | 6.16 |
 
 v0 was a teardown-and-docs-only snapshot — no toolchain in the tree yet. The
 toolchain entered the repository at v1.0.0 and was frozen on the GCC 8 /
@@ -53,6 +54,21 @@ bench. Watch for an upstream **version** bump in edge — GCC 16, musl 1.2.7 —
 not for `pkgrel` movement.
 
 ---
+
+## [4.9.3] - 2026-12-27
+
+_Component versions unchanged; the Lexra patch of GCC changes._
+
+### Toolchain recipe of rtl8196e-linux v1.6.0 (fingerprint `47102b79` → `18e53922`)
+
+`platform.pin` moves to rtl8196e-linux v1.6.0. Every toolchain built from the previous
+recipe is refused until rebuilt (`LEXRA_REBUILD=1`), and every C or C++ program must be
+compiled again:
+
+- The compiler no longer puts an `ll` right after the load of its address. The RLX4181 does
+  not wait for a load, so the program used a stale address and could crash (#187).
+- The toolchain build now checks its own libraries for that fault with
+  `toolchain/check_load_delay.py` of the platform, which also checks any program.
 
 ## [4.9.2] - 2026-12-24
 

@@ -14,21 +14,27 @@ struct M {
         return c;
     }
 };
-double weight[phases], rx_weight;
-bool receive[phases];
-double direction(M m, bool rx) {
+// Traffic classes: TCP TX, TCP RX, UDP TX, UDP RX.
+constexpr int classes = 4;
+double volume[phases], weight[classes];
+int kind[phases];
+// Mean misses per MiB of one class, 0 without a capture of it.
+double mean(M m, int c) {
     double total = 0;
     int count = 0;
     for (int i = 0; i < phases; i++)
-        if (receive[i] == rx) {
-            total += m.a[i] / weight[i];
+        if (kind[i] == c) {
+            total += m.a[i] / volume[i];
             count++;
         }
-    return total / count;
+    return count ? total / count : 0;
 }
-double tx(M m) { return direction(m, false); }
-double rx(M m) { return direction(m, true); }
-double score(M m) { return tx(m) + rx_weight * rx(m); }
+double score(M m) {
+    double total = 0;
+    for (int c = 0; c < classes; c++)
+        total += weight[c] * mean(m, c);
+    return total;
+}
 struct LRU {
     u a = 0, b = 0;
     int hitcost(Event e) {
@@ -121,12 +127,11 @@ Set sets[S];
 void load() {
     init();
     ifstream in("vol.txt");
-    assert(in >> rx_weight);
+    for (double &w : weight)
+        assert(in >> w && w >= 0);
     for (int i = 0; i < phases; i++) {
-        int rx;
-        assert(in >> weight[i] >> rx);
-        assert(weight[i] > 0 && (rx == 0 || rx == 1));
-        receive[i] = rx;
+        assert(in >> volume[i] >> kind[i]);
+        assert(volume[i] > 0 && kind[i] >= 0 && kind[i] < classes);
     }
     FILE *f = fopen("sets.bin", "rb");
     assert(f);

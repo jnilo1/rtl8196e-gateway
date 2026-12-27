@@ -23,6 +23,18 @@ cross=${CROSS_COMPILE:-$project/x-tools/mips-lexra-linux-musl/bin/mips-lexra-lin
 seconds=${REPLAY_SECONDS:-20}
 threads=${REPLAY_THREADS:-8}
 rx_weight=${REPLAY_RX_WEIGHT:-0.1}
+udp_tx_weight=${REPLAY_UDP_TX_WEIGHT:-0}
+udp_rx_weight=${REPLAY_UDP_RX_WEIGHT:-0}
+# UDP is captured only when it weighs in the search, which then needs the policy to scale it by.
+workloads=(TX TX TX RX)
+udp=()
+if [[ -n ${REPLAY_BASELINE:-} ]]; then
+    udp=(--udp-tx-weight "$udp_tx_weight" --udp-rx-weight "$udp_rx_weight" --baseline "$(realpath "$REPLAY_BASELINE")")
+    workloads+=(UDP_TX UDP_RX)
+elif [[ $udp_tx_weight != 0 || $udp_rx_weight != 0 ]]; then
+    echo "UDP weights need REPLAY_BASELINE, the policy to scale them by" >&2
+    exit 2
+fi
 board=${BOARD:-lidl}
 # Only the Lidl single-port workload has been characterized in this harness.
 [[ $board == lidl ]] || { echo "The QEMU TCP harness requires BOARD=lidl" >&2; exit 2; }
@@ -52,17 +64,21 @@ build_args=(BOARD="$board" KERNEL="$line" BUILD_TAG=replay TEXT_LAYOUT_DISABLE=1
 env "${build_args[@]}" BUILD_ROOT="$reference_root" IMEM_POLICY_DISABLE=1 IMEM_EMPTY=1 ./build_kernel.sh vmlinux >"$work/reference-build.log" 2>&1
 reference=$reference_root/linux-$line-replay-rtl8196e
 captures=()
-for direction in TX TX TX RX; do
+for workload in "${workloads[@]}"; do
     i=${#captures[@]}
     # Count prior option/path pairs rather than relying on a version-specific trace index.
-    dest=$work/transfer-$((i/2))-$direction
+    dest=$work/transfer-$((i/2))-$workload
+    direction=${workload#UDP_}
+    protocol=()
+    [[ $workload == UDP_* ]] && protocol=(--udp)
     "${isolate[@]}" bash "$scripts/isolated_replay.sh" --platform "$platform" --kit "$kit" \
         --kernel "$reference/vmlinux" --qemu "$qemu" --flash "$flash" --nm "${cross}nm" \
-        --direction "$direction" --seconds "$seconds" --out "$dest"
-    if [[ $direction == TX ]]; then captures+=(--tx "$dest"); else captures+=(--rx "$dest"); fi
+        --direction "$direction" "${protocol[@]}" --seconds "$seconds" --out "$dest"
+    option=${workload,,}
+    captures+=("--${option/_/-}" "$dest")
 done
 "$scripts/search_replay.py" --platform "$platform" --build "$reference" --kit "$kit" \
-    --cross "$cross" --out "$work/search" --threads "$threads" --rx-weight "$rx_weight" "${captures[@]}"
+    --cross "$cross" --out "$work/search" --threads "$threads" --rx-weight "$rx_weight" "${udp[@]}" "${captures[@]}"
 env "${build_args[@]}" BUILD_ROOT="$candidate_root" IMEM_POLICY_DISABLE=0 \
     IMEM_POLICY="$work/search/candidate.tsv" IMAGE_OUT="$work/candidate.img" ./build_kernel.sh >"$work/candidate-build.log" 2>&1
 candidate=$candidate_root/linux-$line-replay-rtl8196e
