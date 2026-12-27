@@ -50,9 +50,23 @@ rootfs (33-), and userdata (34-).
     UDP TX +2.4 ± 0.2 %, UDP RX +7.5 ± 1.6 %.
 
   These errors only cover the spread between passes. The platform trusts a predicted change
-  from 3 % (5 % for UDP RX), so the TCP changes, UDP RX on 6.18.71 and UDP TX on 7.3.11 are
-  left to the bench.
-- Release bench on a gateway: figures to be added here before the release.
+  from 3 % (5 % for UDP RX); below that, only the bench counts.
+- Release bench on a Lidl gateway, 2026-12-27 (`32-Kernel/PERFORMANCE.md`), medians in Mbit/s,
+  the four kernels in one session, no TCP retransmission, no kernel warning:
+
+  | | 6.18.70, v4.9.2 | 6.18.71 | 7.3.10, v4.9.2 | 7.3.11 |
+  |---|---:|---:|---:|---:|
+  | TCP TX | 87.1 | 87.3 | 90.5 | 89.7 |
+  | TCP RX | 94.0 | 93.8 | 93.9 | 93.8 |
+  | UDP TX | 39.5 | 43.1 | 40.0 | 41.2 |
+  | UDP RX, 100 Mbit/s offered | 70.1 | 69.6 | 64.5 | 71.9 |
+
+  UDP TX gains 9.1 % on 6.18.71 and 3.0 % on 7.3.11, and UDP RX 11.5 % on 7.3.11. TCP, and
+  UDP RX on 6.18.71, stay within 1 %: one boot per kernel does not settle that, so call them
+  unchanged. UDP was measured with the iperf3 shipped since v4.9.2 and does not compare with
+  the figures of earlier releases, which used an older one.
+- Userdata at 25.9 MHz, first boot of each new kernel on that gateway: files of 64 KiB and 4 MiB
+  written, erased and written again, each read back twice identical. No JFFS2 or SPI error.
 - The four images were started under QEMU from a complete flash image of this release, with
   their own bootloader, rootfs and userdata: both boards, both lines, no kernel warning. The
   Sengled images were not run on a board.

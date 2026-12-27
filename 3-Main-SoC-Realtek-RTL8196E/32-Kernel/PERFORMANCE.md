@@ -24,7 +24,8 @@ live in the driver's performance archive.
 | v4.8.1 | 6.18.66 | 93.5 Mbit/s (93.0–93.8) | 83.5 Mbit/s (81.6–85.1) | 47.3 Mbit/s, 51% loss | 35.9 Mbit/s, 0% loss |
 | v4.9.0 | 6.18.66 | 93.7 Mbit/s (93.2–93.9) | 83.7 Mbit/s (81.1–86.1) | 43.9 Mbit/s, 54% loss | 34.9 Mbit/s, 0% loss |
 | v4.9.1 | 6.18.68 | 93.8 Mbit/s (93.6–94.0) | 87.0 Mbit/s (86.3–88.1) | 48.4 Mbit/s, 49% loss | 35.1 Mbit/s, 0% loss |
-| v4.9.2 | 6.18.70 | **93.8 Mbit/s (93.7–94.0)** | **86.8 Mbit/s (86.2–87.8)** | **46.4 Mbit/s, 51% loss** | **35.0 Mbit/s, 0% loss** |
+| v4.9.2 | 6.18.70 | 93.8 Mbit/s (93.7–94.0) | 86.8 Mbit/s (86.2–87.8) | 46.4 Mbit/s, 51% loss | 35.0 Mbit/s, 0% loss |
+| v4.9.3 ⁽²⁾ | 6.18.71 | **93.8 Mbit/s (93.8–94.0)** | **87.3 Mbit/s (86.7–89.5)** | **69.6 Mbit/s, 27% loss** | **43.1 Mbit/s** |
 
 Notes:
 - v3.10.0, v4.0.0 and v4.2.0 were re-measured on the same day (2026-08-22) on the
@@ -85,6 +86,22 @@ Notes:
   The limit set beforehand for TCP TX, a mean loss of 0.5 %, is slightly exceeded; the
   maintainer accepted it. The UDP RX loss is likely, not proven.
 
+- ⁽²⁾ The v4.9.3 row (2026-12-27) comes from one session with the v4.9.2 kernel, one flash and
+  one boot per kernel. The images benched are those of the release except for the version
+  string, the build stamp and the build-id: same code at the same addresses. The gateway ran
+  the iperf3 shipped since v4.9.2, without `sync`, instead of the one of the earlier rows:
+  **UDP does not compare with those rows**. The UDP TX loss was not recorded here. In that
+  session, medians in Mbit/s (min–max):
+
+  | | 6.18.70, v4.9.2 | 6.18.71 | Change |
+  |---|---:|---:|---:|
+  | TCP TX | 87.1 (86.7–88.6) | 87.3 (86.7–89.5) | +0.2 % |
+  | TCP RX | 94.0 (93.8–94.0) | 93.8 (93.8–94.0) | −0.2 % |
+  | UDP TX | 39.5 (39.0–39.7) | 43.1 (42.6–43.1) | +9.1 % |
+  | UDP RX | 70.1 (69.5–70.2) | 69.6 (67.7–70.1) | −0.7 % |
+
+  One boot per kernel, and 3 runs in UDP: a change under 1 % means nothing here.
+
 ## Development line (Linux 7.x, experimental)
 
 | Release | Kernel | TCP RX host to gateway | TCP TX gateway to host | UDP RX at 100 Mbit/s offered | UDP TX unconstrained |
@@ -98,7 +115,8 @@ Notes:
 | v4.8.1 | 7.3.7 | 93.6 Mbit/s (91.7–93.7) | 86.6 Mbit/s (85.3–87.7) | 42.2 Mbit/s, 56% loss | 35.9 Mbit/s, 0% loss |
 | v4.9.0 | 7.3.9 | 93.0 Mbit/s (91.3–93.6) | 83.0 Mbit/s (82.1–85.0) | 40.3 Mbit/s, 58% loss | 37.2 Mbit/s, 0% loss |
 | v4.9.1 | 7.3.9 | 93.6 Mbit/s (93.4–94.0) | 88.7 Mbit/s (87.7–92.8) | 47.9 Mbit/s, 50% loss | 35.7 Mbit/s, 0% loss |
-| v4.9.2 | 7.3.10 | **93.9 Mbit/s (93.8–94.0)** | **90.2 Mbit/s (88.9–91.7)** | **46.5 Mbit/s, 51% loss** | **34.7 Mbit/s, 0% loss** |
+| v4.9.2 | 7.3.10 | 93.9 Mbit/s (93.8–94.0) | 90.2 Mbit/s (88.9–91.7) | 46.5 Mbit/s, 51% loss | 34.7 Mbit/s, 0% loss |
+| v4.9.3 ⁽²⁾ | 7.3.11 | **93.8 Mbit/s (93.8–94.0)** | **89.7 Mbit/s (88.8–92.2)** | **71.9 Mbit/s, 25% loss** | **41.2 Mbit/s** |
 
 Notes:
 - ⁽¹⁾ 7.1.3 (2026-07-17) and 7.1.7 (2026-08-08): 3 RX reps and 10 TX reps of 30 s,
@@ -130,6 +148,16 @@ Notes:
 - The v4.9.2 row (7.3.10, 2026-12-24) is the committed image, with a policy selected on
   7.3.10. 7.3.9 was not measured again in that session, so the difference with the v4.9.1
   row (+1.5 TX, −1.4 UDP RX, −1.0 UDP TX) is not a finding.
+- ⁽²⁾ v4.9.3 (7.3.11, 2026-12-27): same session and same reservations as the 6.18.71 row above.
+
+  | | 7.3.10, v4.9.2 | 7.3.11 | Change |
+  |---|---:|---:|---:|
+  | TCP TX | 90.5 (88.8–91.3) | 89.7 (88.8–92.2) | −0.9 % |
+  | TCP RX | 93.9 (93.8–94.0) | 93.8 (93.8–94.0) | −0.1 % |
+  | UDP TX | 40.0 (39.8–40.1) | 41.2 (41.1–41.3) | +3.0 % |
+  | UDP RX | 64.5 (61.3–65.0) | 71.9 (71.8–72.3) | +11.5 % |
+
+  One boot per kernel, and 3 runs in UDP: a change under 1 % means nothing here.
 - The two lines are never compared across rows: each row is one session.
 
 ## QEMU prediction
@@ -168,16 +196,21 @@ is made from the released `vmlinux` before its bench. Medians, Mbit/s:
   UDP TX +9.1 ± 0.3 % (measured +9.4), UDP RX −1.8 ± 0.6 % (−2.3), TCP TX −0.1 ± 0.4 %
   (−0.55), TCP RX with 8 streams 0.0 ± 0.5 % (not measured; one stream: −0.02). One UDP TX
   pass of the v4.9.2 kernel carried almost no traffic and is left out.
-- On 2026-12-27 the next kernels were predicted before their bench, together with the v4.9.2
+- On 2026-12-27 the v4.9.3 kernels were predicted before their bench, together with the v4.9.2
   ones, with the model of rtl8196e-linux 4b7e335 and the iperf3 of v4.9.2, which has no `sync`.
-  They compare with each other, not with the table above. Medians, Mbit/s:
+  They compare with each other, not with the table above. Medians, Mbit/s, predicted /
+  measured the same day:
 
   | Kernel | TCP RX | TCP TX | UDP RX | UDP TX |
   |---|---:|---:|---:|---:|
-  | 6.18.70, v4.9.2 | 94.1 | 88.5 | 66.2 | 37.7 |
-  | 6.18.71, new policy | 94.2 | 88.7 | 66.8 | 40.8 |
-  | 7.3.10, v4.9.2 | 94.1 | 89.2 | 64.3 | 38.8 |
-  | 7.3.11, new policy | 94.0 | 88.1 | 70.0 | 39.7 |
+  | 6.18.70, v4.9.2 | 94.1 / 94.0 | 88.5 / 87.1 | 66.2 / 70.1 | 37.7 / 39.5 |
+  | 6.18.71, v4.9.3 | 94.2 / 93.8 | 88.7 / 87.3 | 66.8 / 69.6 | 40.8 / 43.1 |
+  | 7.3.10, v4.9.2 | 94.1 / 93.9 | 89.2 / 90.5 | 64.3 / 64.5 | 38.8 / 40.0 |
+  | 7.3.11, v4.9.3 | 94.0 / 93.8 | 88.1 / 89.7 | 70.0 / 71.9 | 39.7 / 41.2 |
+
+  Mean change from v4.9.2, predicted / measured (medians): UDP TX +7.4 / +9.1 % on 6.18.71 and
+  +2.4 / +3.0 % on 7.3.11, UDP RX +7.5 / +11.5 % on 7.3.11. The other changes are too small
+  for the model and for this bench.
 
   One UDP TX pass of 6.18.70 carried no traffic and is left out; its cause is not known. Means,
   errors and the 8-stream cases: `scripts/imem/README.md`.

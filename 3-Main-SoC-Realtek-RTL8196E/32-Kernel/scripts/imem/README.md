@@ -36,11 +36,12 @@ the build does. The bench gateway runs this firmware, with `iperf3` in
 
 | Policy | Sections | Occupation | Selected by | Release bench (TX / RX, Mbit/s) |
 |---|---:|---:|---|---|
-| `6.18.71.tsv` | 138 | 15,868 / 15,872 B | QEMU traces, TCP and UDP in both directions | not run yet |
-| `7.3.11.tsv` | 120 | 15,868 / 15,872 B | QEMU traces, TCP and UDP in both directions | not run yet |
+| `6.18.71.tsv` | 138 | 15,868 / 15,872 B | QEMU traces, TCP and UDP in both directions | 87.3 / 93.8 (v4.9.2: 87.1 / 94.0) |
+| `7.3.11.tsv` | 120 | 15,868 / 15,872 B | QEMU traces, TCP and UDP in both directions | 89.7 / 93.8 (v4.9.2: 90.5 / 93.9) |
 
 Both were selected on 2026-12-27 on the kernels they are used with, once the sources were
-frozen (rtl8196e-linux 4b7e335). Neither has been benched on a gateway yet. Per line:
+frozen (rtl8196e-linux 4b7e335), and benched the same day against the v4.9.2 kernels
+(`PERFORMANCE.md`; UDP TX +9.1 % on 6.18.71 and +3.0 % on 7.3.11). Per line:
 
 - **Traces:** empty-window kernel, six cases (TCP TX and RX with 1 and 8 streams, UDP TX and
   RX), three 20-second captures per case at different memory offsets, two at a time on an
