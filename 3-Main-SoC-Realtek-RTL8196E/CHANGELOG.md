@@ -8,7 +8,22 @@ rootfs (33-), and userdata (34-).
 
 ## [Unreleased]
 
-### Kernel — Linux 6.18: I-MEM policy selected with UDP transmit
+### Kernel — Linux 6.18.70 → 6.18.71 and 7.3.10 → 7.3.11, new I-MEM policies on both lines
+
+- `scripts/imem/policies/6.18.71.tsv` (138 sections, 15868/15872 bytes) and `7.3.11.tsv`
+  (120 sections, 15868/15872 bytes), selected on the kernels they ship with, on TCP and UDP
+  traces in both directions, with priority to TCP TX (method: `scripts/imem/README.md`). They
+  replace the 6.18.70 and 7.3.10 policies.
+- Predicted under QEMU against v4.9.2, mean change ± standard error:
+  - 6.18.71: TCP TX +0.2 ± 0.5 %, TCP RX unchanged, UDP TX +7.4 ± 0.3 %, UDP RX +1.3 ± 0.6 %.
+  - 7.3.11: TCP TX −1.3 ± 0.6 %, TCP RX −0.2 ± 0.1 % with 1 stream and −1.7 ± 0.7 % with 8,
+    UDP TX +2.4 ± 0.2 %, UDP RX +7.5 ± 1.6 %.
+- Each kernel started 9 times under QEMU from the gateway's loader and flash copy. Not
+  covered: no bench on a gateway yet, and the Sengled kernels were not built.
+- `platform.pin` still names v1.5.0 (6.18.70, 7.3.10): it moves to the platform release that
+  carries these kernels. Until then a build finds no policy for its point release.
+
+### Kernel — Linux 6.18.70: I-MEM policy selected with UDP transmit (replaced by the one above)
 
 - `scripts/imem/policies/6.18.70.tsv` is selected again and recovers the UDP transmit rate
   that v4.9.2 lost. Main cause of that loss: the v4.9.2 policy was selected on TCP traces
@@ -30,9 +45,8 @@ rootfs (33-), and userdata (34-).
 - `scripts/imem/run_replay_campaign.sh` can capture and weigh UDP (`REPLAY_BASELINE`,
   `REPLAY_UDP_TX_WEIGHT`, `REPLAY_UDP_RX_WEIGHT`). Off by default: a campaign without them
   stays on TCP only.
-- Not covered: the 7.3.10 policy is still the one selected on TCP traces only. The Sengled
-  6.18 kernel was built with the new policy and passed the structural checks of the build;
-  it was not booted.
+- Not covered: the Sengled 6.18 kernel was built with the new policy and passed the
+  structural checks of the build; it was not booted.
 - The kernel images in this tree are still those of v4.9.2, with the previous policy. They
   are rebuilt at the release.
 

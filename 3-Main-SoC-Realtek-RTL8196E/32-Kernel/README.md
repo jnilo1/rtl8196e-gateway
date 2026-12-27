@@ -15,8 +15,8 @@ images.
 
 | `KERNEL` | Version | Configuration |
 |----------|---------|---------------|
-| `6.18` *(default)* | [Linux 6.18.70](https://cdn.kernel.org/pub/linux/kernel/v6.x/) — stable 6.18.x LTS family | `config-6.18-realtek.txt` |
-| `7.3` | [Linux 7.3.10](https://cdn.kernel.org/pub/linux/kernel/v7.x/) | `config-7.3-realtek.txt` |
+| `6.18` *(default)* | [Linux 6.18.71](https://cdn.kernel.org/pub/linux/kernel/v6.x/) — stable 6.18.x LTS family | `config-6.18-realtek.txt` |
+| `7.3` | [Linux 7.3.11](https://cdn.kernel.org/pub/linux/kernel/v7.x/) | `config-7.3-realtek.txt` |
 
 The two lines coexist, each with its own configuration and its own pre-built images. A
 Lidl user who sets nothing builds and flashes the `6.18` line.
@@ -118,7 +118,7 @@ The script checks the platform checkout and the toolchain, then the platform's b
 6. Verify its local holes, SRAM budget and runtime-patching safety
 7. Package the compressed kernel image (zboot) into `kernel-img/<board>/kernel-<line>.img`, ready to flash
 
-The 6.18.70 and 7.3.10 policies live under `scripts/imem/policies/`.
+The 6.18.71 and 7.3.11 policies live under `scripts/imem/policies/`.
 `IMEM_POLICY_DISABLE=1` is an experimental escape hatch and requires a clean build tree;
 normal production builds always apply and verify the matching policy. Without a policy
 file for the exact point release, the I-MEM window stays empty: the platform places

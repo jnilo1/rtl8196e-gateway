@@ -36,14 +36,48 @@ the build does. The bench gateway runs this firmware, with `iperf3` in
 
 | Policy | Sections | Occupation | Selected by | Release bench (TX / RX, Mbit/s) |
 |---|---:|---:|---|---|
-| `6.18.70.tsv` | 134 | 15,872 / 15,872 B | QEMU fixed-trace replay, UDP TX included | not run yet; paired test: 85.5 / 93.5 (v4.9.2 policy: 86.0 / 93.5) |
-| `7.3.10.tsv` | 135 | 15,872 / 15,872 B | QEMU fixed-trace replay | 90.2 / 93.9 (7.3.9: 88.7 / 93.6) |
+| `6.18.71.tsv` | 138 | 15,868 / 15,872 B | QEMU traces, TCP and UDP in both directions | not run yet |
+| `7.3.11.tsv` | 120 | 15,868 / 15,872 B | QEMU traces, TCP and UDP in both directions | not run yet |
 
-7.3.10 was benched on 2026-12-24, the paired test of 6.18.70 is of 2026-12-26
-(`../../PERFORMANCE.md`).
+Both were selected on 2026-12-27 on the kernels they are used with, once the sources were
+frozen (rtl8196e-linux 4b7e335). Neither has been benched on a gateway yet. Per line:
 
-The 6.18.70 policy replaces the one of v4.9.2 (127 sections), which was selected on TCP
-traces only and cost 1.9 % of UDP TX against v4.9.1. It minimizes, on the traces of the
+- **Traces:** empty-window kernel, six cases (TCP TX and RX with 1 and 8 streams, UDP TX and
+  RX), three 20-second captures per case at different memory offsets, two at a time on an
+  idle host. Two per case feed the search; the third is kept aside and only checks it.
+- **Score:** misses are turned into time per MiB, at 0.2 / 0.4 µs per miss for TCP TX with 1 / 8
+  streams, 0.155 / 0.35 for TCP RX, 0.165 for UDP TX and 0.19 for UDP RX. The shipped
+  policies weigh the relative gains 3, 1, 0.1, 0.2, 0.1 and 0.1 in that order. Limits, against
+  the v4.9.2 policy on the same kernel: no loss in TCP TX nor in TCP RX with 8 streams, at
+  most 1 % in TCP RX with 1 stream and in UDP RX, at least +7.5 % in UDP TX on 6.18 and no
+  loss on 7.3.
+- **Search:** a local search that exchanges sections, 340 s, started from the v4.9.2 policy, three
+  earlier 6.18.70 candidates and an empty window. It is not `run_replay_campaign.sh`, and its
+  program is not in this repository yet.
+- **Choice:** three candidates per line were simulated with the v4.9.2 kernels in one batch
+  (16 passes per case, the iperf3 of v4.9.2, the platform's frozen costs). The maintainer
+  chose the one that favours TCP. On 7.3.11 the two others gain more UDP (TX +17 and +25 %,
+  RX +33 and +25 %) but their TCP TX median falls 2.8 and 2.9 Mbit/s below v4.9.2, over the
+  2 Mbit/s of the release rule; the shipped one falls 1.1 below.
+
+Simulated means in Mbit/s, change ± one standard error:
+
+| Case | 6.18.70, v4.9.2 | 6.18.71 | Change | 7.3.10, v4.9.2 | 7.3.11 | Change |
+|---|---:|---:|---:|---:|---:|---:|
+| TCP TX, 1 stream | 88.18 | 88.38 | +0.2 ± 0.5 % | 88.95 | 87.82 | −1.3 ± 0.6 % |
+| TCP TX, 8 streams | 71.70 | 71.88 | +0.3 ± 0.5 % | 75.47 | 76.22 | +1.0 ± 0.6 % |
+| TCP RX, 1 stream | 94.09 | 94.13 | 0.0 ± 0.1 % | 94.10 | 93.92 | −0.2 ± 0.1 % |
+| TCP RX, 8 streams | 91.73 | 92.31 | +0.6 ± 0.5 % | 91.34 | 89.80 | −1.7 ± 0.7 % |
+| UDP TX | 37.89 | 40.69 | +7.4 ± 0.3 % | 38.78 | 39.70 | +2.4 ± 0.2 % |
+| UDP RX, 100 Mbit/s offered | 66.15 | 67.02 | +1.3 ± 0.6 % | 64.68 | 69.51 | +7.5 ± 1.6 % |
+
+On the same new kernels, the v4.9.2 policies give −0.7 ± 0.5 % (6.18.71) and −3.2 ± 0.5 %
+(7.3.11) in TCP TX with 1 stream.
+
+### Earlier policies
+
+A 6.18.70 policy of 134 sections, never released, was selected after v4.9.2. The v4.9.2 one
+(127 sections) was selected on TCP traces only and cost 1.9 % of UDP TX against v4.9.1. The new one minimized, on the traces of the
 2026-12-24 campaign plus one 20-second UDP TX trace of the same empty-window kernel:
 
 ```text
@@ -59,7 +93,7 @@ the search):
 |---|---:|---:|---:|---:|---:|
 | empty | 266,791 | 278,558 | 1,166,199 | 872,857 | 1,160,340 |
 | v4.9.2 (127 sections) | 138,504 | 127,862 | 970,221 | 447,656 | 946,996 |
-| shipped (134 sections) | 139,413 | 132,569 | 838,286 | 475,540 | 818,329 |
+| after v4.9.2 (134 sections) | 139,413 | 132,569 | 838,286 | 475,540 | 818,329 |
 
 The two UDP TX weights tried were 0.1 and 0.25, without a finer sweep: nothing shows that
 0.1 is the best value. At 0.25 the search saved more UDP TX misses (−27 % against v4.9.2)
@@ -75,16 +109,16 @@ To repeat it, run the campaign below with `REPLAY_UDP_TX_WEIGHT=0.1` and
   without the UDP traces.
 - On new traces it gives a close neighbour, because no two captures carry the same traffic:
   six traces captured again on an idle host gave 133 sections, 130 of them in common with
-  the shipped 134. Misses on those new traces, against the v4.9.2 policy:
+  those 134. Misses on those new traces, against the v4.9.2 policy:
 
   | Policy | TCP TX | TCP RX | UDP TX |
   |---|---:|---:|---:|
-  | shipped | +0.5 % | +3.7 % | −13.5 % |
+  | 134 sections | +0.5 % | +3.7 % | −13.5 % |
   | neighbour | +0.3 % | +3.8 % | −13.1 % |
 
-  The shipped policy is the one measured on the gateway; the neighbour was not.
+  The policy of 134 sections is the one measured on the gateway; the neighbour was not.
 
-The 7.3.10 policy is still selected on TCP traces only.
+The 7.3.10 policy of v4.9.2 was selected on TCP traces only.
 
 The 2026-12-24 campaigns (same settings as below, platform v1.5.0) gave, in kernel
 I-cache misses per receiver MiB:

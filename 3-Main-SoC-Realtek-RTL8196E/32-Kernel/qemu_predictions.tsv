@@ -2,9 +2,17 @@
 # Medians in Mbit/s; "when": prediction made before or after the bench of that kernel.
 # tests/qemu/nat/calibrate.py VMLINUX rtl8196e.dtb IPERF3   (no --fit), with the lidl vmlinux of
 # the release and the iperf3 the gateway runs; cases rx1, tx1, udp-rx (100 Mbit/s offered), udp-tx.
+# Rows of 2026-12-27: the iperf3 of v4.9.2 (no sync) and a newer model, so they compare with each
+# other only. One batch, 16 passes per case, same functions and frozen costs as calibrate.py;
+# QEMU 11.1.4 of rtl8196e-qemu v1.0.0 (1ac893e). "unreleased": kernels of rtl8196e-linux 4b7e335
+# with the v4.9.2 release string; v4.9.2 kernels rebuilt, same code as the released images.
 # v4.9.1 6.18.68 was measured on a gateway in the 2026-12-24 session (same kernel code).
 release	kernel	predicted_at	when	model	costs_sha256	vmlinux_sha256	iperf3_sha256	pred_tcp_rx	meas_tcp_rx	pred_tcp_tx	meas_tcp_tx	pred_udp_rx	meas_udp_rx	pred_udp_tx	meas_udp_tx	bench_date
 v4.9.1	6.18.68	2026-12-24T17:24:31+01:00	after	rtl8196e-linux-v1.5.0	6bef806731a2a2ab	72d10abef4d7f8e04c34c12fc9685c6c0e2075d908f5c20bf407a1ee0ede2cc3	9001f02e4245e316	93.7	93.8	72.4	86.7	37.6	48.0	35.9	35.8	2026-12-24
 v4.9.2	6.18.70	2026-12-24T17:20:51+01:00	before	rtl8196e-linux-v1.5.0	6bef806731a2a2ab	7f7ebc580062b514badb154f83bfd9ff56250233ce02ccff65820f6c12cbc598	9001f02e4245e316	93.6	93.8	72.2	86.8	37.8	46.4	35.0	35.0	2026-12-24
 v4.9.1	7.3.9	2026-12-24T17:54:18+01:00	after	rtl8196e-linux-v1.5.0	6bef806731a2a2ab	b4d10a37f100cbb14341ef5bc2ef68796378c254c246f867617209618977f93e	9001f02e4245e316	93.2	93.6	74.1	88.7	35.8	47.9	35.3	35.7	2026-12-18
 v4.9.2	7.3.10	2026-12-24T17:23:11+01:00	before	rtl8196e-linux-v1.5.0	6bef806731a2a2ab	7eb02f9810fb4bec637811d9e9f164ae057a19b6ec7e5819adccddea8e44fbcb	9001f02e4245e316	93.6	93.9	74.0	90.2	38.0	46.5	35.9	34.7	2026-12-24
+v4.9.2	6.18.70	2026-12-27T11:04:50+01:00	after	rtl8196e-linux-4b7e335	d8d68959c215da9d	0750cb337b76cad885b2b0e077e6c39941467e8ac35da37108186b4b06ccc121	039b8974f633ebbd	94.1	-	88.5	-	66.2	-	37.7	-	-
+unreleased	6.18.71	2026-12-27T11:04:50+01:00	before	rtl8196e-linux-4b7e335	d8d68959c215da9d	4b71f6b1e0c71783b268b03ff77480b81e9c43f1966f3f6b3e59ddc45905f422	039b8974f633ebbd	94.2	-	88.7	-	66.8	-	40.8	-	-
+v4.9.2	7.3.10	2026-12-27T11:04:50+01:00	after	rtl8196e-linux-4b7e335	d8d68959c215da9d	8ac038a857ea90ad2cd03938adfee04bc6dc9556f066c53539753652242597ed	039b8974f633ebbd	94.1	-	89.2	-	64.3	-	38.8	-	-
+unreleased	7.3.11	2026-12-27T11:04:50+01:00	before	rtl8196e-linux-4b7e335	d8d68959c215da9d	0ff0e8bc617ca1a325beafc76442bf7f3b32e82882c6d7d7a8f5ee4d9cf5eefe	039b8974f633ebbd	94.0	-	88.1	-	70.0	-	39.7	-	-

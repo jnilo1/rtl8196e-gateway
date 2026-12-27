@@ -168,6 +168,19 @@ is made from the released `vmlinux` before its bench. Medians, Mbit/s:
   UDP TX +9.1 ± 0.3 % (measured +9.4), UDP RX −1.8 ± 0.6 % (−2.3), TCP TX −0.1 ± 0.4 %
   (−0.55), TCP RX with 8 streams 0.0 ± 0.5 % (not measured; one stream: −0.02). One UDP TX
   pass of the v4.9.2 kernel carried almost no traffic and is left out.
+- On 2026-12-27 the next kernels were predicted before their bench, together with the v4.9.2
+  ones, with the model of rtl8196e-linux 4b7e335 and the iperf3 of v4.9.2, which has no `sync`.
+  They compare with each other, not with the table above. Medians, Mbit/s:
+
+  | Kernel | TCP RX | TCP TX | UDP RX | UDP TX |
+  |---|---:|---:|---:|---:|
+  | 6.18.70, v4.9.2 | 94.1 | 88.5 | 66.2 | 37.7 |
+  | 6.18.71, new policy | 94.2 | 88.7 | 66.8 | 40.8 |
+  | 7.3.10, v4.9.2 | 94.1 | 89.2 | 64.3 | 38.8 |
+  | 7.3.11, new policy | 94.0 | 88.1 | 70.0 | 39.7 |
+
+  One UDP TX pass of 6.18.70 carried no traffic and is left out; its cause is not known. Means,
+  errors and the 8-stream cases: `scripts/imem/README.md`.
 - Exact values, digests and commands: `qemu_predictions.tsv`.
 
 | Kernel I-cache misses per MiB, released policy | TCP TX | TCP RX |
