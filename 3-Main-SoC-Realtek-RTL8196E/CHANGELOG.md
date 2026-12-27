@@ -37,13 +37,15 @@ rootfs (33-), and userdata (34-).
 - `platform.pin` moves from rtl8196e-linux v1.5.0 (f831e25) to v1.6.0 (0f2831f), across
   v1.5.1. The gateway's kernel configurations do not change. Besides the point releases, the
   kernel side brings (details in the platform's `CHANGELOG.md`):
-  - SPI driver 1.4: the flash is read and written at 25.9 MHz instead of 19.4;
+  - SPI driver 1.4: the flash is read and written at 25.9 MHz instead of 19.4 (measured on a
+    Lidl gateway, not on a Sengled one);
   - interrupt controller driver 1.4: the cascaded handler leaves Timer 0 to its own line;
   - Ethernet driver 2.28: a program sending UDP as fast as it can no longer stops when the
     board receives nothing;
   - watchdog driver 1.13: the `last reset:` line of the boot log tells a power-on from a
     watchdog timeout or reboot;
-  - string functions that no longer read past the end of a string.
+  - string functions that no longer read past the end of a string;
+  - the boot code that fills I-MEM leaves the COP3 coprocessor closed again.
 - `scripts/imem/policies/6.18.71.tsv` (138 sections, 15868/15872 bytes) and `7.3.11.tsv`
   (120 sections, 15868/15872 bytes), selected on the kernels they ship with, on TCP and UDP
   traces in both directions, with priority to TCP TX (method: `scripts/imem/README.md`). They
@@ -72,11 +74,15 @@ rootfs (33-), and userdata (34-).
 - Userdata at 25.9 MHz, first boot of each new kernel on that gateway: files of 64 KiB and 4 MiB
   written, erased and written again, each read back twice identical. No JFFS2 or SPI error.
 - The four images were started under QEMU from a complete flash image of this release, with
-  their own bootloader, rootfs and userdata: both boards, both lines, no kernel warning. The
-  Sengled images were not run on a board.
+  their own bootloader, rootfs and userdata: both boards, both lines, no kernel warning up to
+  the generation of the SSH host key, where the check stopped.
+- The images benched have the same code, at the same addresses, as those of this release; only
+  the version string, the build stamp and the build-id differ.
+- Not tested: a full install of the final images on a gateway, and the Sengled images on a board.
 
 ### Kernel — Linux 6.18.70: I-MEM policy selected with UDP transmit (never released, replaced by the one above)
 
+- This policy was on `dev` between v4.9.2 and v4.9.3; its file is no longer in the tree.
 - `scripts/imem/policies/6.18.70.tsv` is selected again and recovers the UDP transmit rate
   that v4.9.2 lost. Main cause of that loss: the v4.9.2 policy was selected on TCP traces
   only, and left `rtl8196e_ring_tx_reclaim` and other functions of the UDP transmit path out of
