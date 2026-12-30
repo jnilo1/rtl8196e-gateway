@@ -263,6 +263,10 @@ echo ""
 #   - mDNS/DNS-SD: using OpenThread's built-in implementation (no external deps)
 #   - SRP Advertising Proxy: automatic with OTBR_MDNS=openthread
 #   - DNS-SD Discovery Proxy: automatic with OTBR_MDNS=openthread
+# OT_RCP_RESTORATION_MAX_COUNT: when the radio stops answering ("radio tx
+# timeout"), reset it and restore its state up to this many times in a row before
+# giving up. OpenThread's default, 0, ends the process at the first timeout and
+# leaves the restart to keepalive.
 cmake "$SOURCE_DIR" \
     -DCMAKE_TOOLCHAIN_FILE="${BUILD_DIR}/toolchain-mips-lexra.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
@@ -278,6 +282,7 @@ cmake "$SOURCE_DIR" \
     -DOTBR_DNS_UPSTREAM_QUERY=OFF \
     -DOTBR_BORDER_AGENT=ON \
     -DOT_POSIX_RCP_HDLC_BUS=ON \
+    -DOT_RCP_RESTORATION_MAX_COUNT=3 \
     -DOT_FIREWALL=OFF \
     -DOT_CHANNEL_MANAGER=ON \
     -DOT_CHANNEL_MONITOR=ON \

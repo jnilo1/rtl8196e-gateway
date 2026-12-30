@@ -208,6 +208,16 @@ ot-ctl
 > srp server      # SRP server status
 ```
 
+### When the radio stops answering
+
+If the radio does not report the end of a transmission within 5 seconds,
+`otbr-agent` logs `radio tx timeout`, resets the radio and restores its state
+without exiting (`RCP failure detected`, then `Trying to recover (1/3)`). It gives
+up, and `keepalive` restarts it, if the reset fails or after 3 failures in a row.
+The build sets this with `OT_RCP_RESTORATION_MAX_COUNT`; OpenThread's default is to
+exit at the first timeout. The 5 seconds are not shortened, and a device may have to
+attach again.
+
 ### Logging and log level
 
 `otbr-agent` logs through syslog into `/var/log/messages`, next to the kernel
