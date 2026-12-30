@@ -1,0 +1,172 @@
+--- a/uartdrv_uart.c
++++ b/uartdrv_uart.c
+@@ -71,6 +71,70 @@
+ }
+ #endif // SL_CATALOG_KERNEL_PRESENT
+ 
++#ifdef OT_RCP_UART_DIAG
++#include "uart_diag.h"
++#else
++#define UART_DIAG_RX_DONE(aStatus)
++#define UART_DIAG_RX_POLL(aUnread)
++#endif
++
++#ifndef OT_RCP_UART_LEGACY_RX
++#include "dmadrv.h"
++
++#if defined(SL_CATALOG_KERNEL_PRESENT) || defined(SL_CATALOG_POWER_MANAGER_PRESENT)
++#error "continuous reception raises no interrupt: it needs a main loop that never sleeps"
++#endif
++
++// Continuous reception. One DMA descriptor links to itself, so the DMA writes the
++// received bytes round and round in sRxRing without the CPU. No interrupt has to
++// start the next transfer: held-off interrupts cannot make the USART overflow.
++// Bytes are lost only if the main loop stays away for a whole ring, 22 ms at
++// 460800 baud.
++enum
++{
++    kRxRingSize = 1024,
++};
++
++static uint8_t           sRxRing[kRxRingSize];
++static uint16_t          sRxHead;
++static LDMA_Descriptor_t sRxLoop;
++
++static void startReceive(void)
++{
++    UARTDRV_Handle_t   handle = sl_uartdrv_usart_vcom_handle;
++    USART_TypeDef     *uart   = handle->peripheral.uart;
++    LDMA_TransferCfg_t config = LDMA_TRANSFER_CFG_PERIPHERAL(handle->rxDmaSignal);
++
++    sRxLoop = (LDMA_Descriptor_t)LDMA_DESCRIPTOR_LINKREL_P2M_BYTE(&uart->RXDATA, sRxRing, kRxRingSize, 0);
++    sRxLoop.xfer.doneIfs = 0;
++    sRxHead              = 0;
++
++    uart->CMD = USART_CMD_RXEN;
++    uart->ROUTEPEN |= USART_ROUTEPEN_RXPEN;
++    DMADRV_LdmaStartTransfer((int)handle->rxDmaCh, &config, &sRxLoop, NULL, NULL);
++}
++
++static void processReceive(void)
++{
++    uint32_t next = LDMA->CH[sl_uartdrv_usart_vcom_handle->rxDmaCh].DST - (uint32_t)sRxRing;
++    uint16_t tail = (uint16_t)(next % kRxRingSize);
++
++    UART_DIAG_RX_POLL((uint16_t)(tail - sRxHead) % kRxRingSize);
++
++    if (sRxHead > tail)
++    {
++        otPlatUartReceived(sRxRing + sRxHead, kRxRingSize - sRxHead);
++        sRxHead = 0;
++    }
++    if (sRxHead != tail)
++    {
++        otPlatUartReceived(sRxRing + sRxHead, tail - sRxHead);
++        sRxHead = tail;
++    }
++}
++
++#else // OT_RCP_UART_LEGACY_RX
++
+ enum
+ {
+     kReceiveFifoSize = 128,
+@@ -82,7 +146,6 @@
+ static uint8_t       sReceiveBuffer1[RECEIVE_BUFFER_SIZE];
+ static uint8_t       sReceiveBuffer2[RECEIVE_BUFFER_SIZE];
+ static uint8_t       lastCount   = 0;
+-static volatile bool sTxComplete = false;
+ 
+ typedef struct ReceiveFifo_t
+ {
+@@ -96,12 +159,10 @@
+ 
+ static ReceiveFifo_t sReceiveFifo;
+ 
+-static void processReceive(void);
+-static void processTransmit(void);
+-
+ static void receiveDone(UARTDRV_Handle_t aHandle, Ecode_t aStatus, uint8_t *aData, UARTDRV_Count_t aCount)
+ {
+     OT_UNUSED_VARIABLE(aStatus);
++    UART_DIAG_RX_DONE(aStatus);
+ 
+     // We can only write if incrementing mTail doesn't equal mHead
+     if (sReceiveFifo.mHead != (sReceiveFifo.mTail + aCount - lastCount) % kReceiveFifoSize)
+@@ -115,18 +176,6 @@
+     otSysEventSignalPending();
+ }
+ 
+-static void transmitDone(UARTDRV_Handle_t aHandle, Ecode_t aStatus, uint8_t *aData, UARTDRV_Count_t aCount)
+-{
+-    OT_UNUSED_VARIABLE(aHandle);
+-    OT_UNUSED_VARIABLE(aStatus);
+-    OT_UNUSED_VARIABLE(aData);
+-    OT_UNUSED_VARIABLE(aCount);
+-
+-    // This value will be used later in processTransmit() to call otPlatUartSendDone()
+-    sTxComplete = true;
+-    otSysEventSignalPending();
+-}
+-
+ static void processReceive(void)
+ {
+     uint8_t        *aData;
+@@ -142,6 +191,8 @@
+     // Copy tail to prevent multiple reads
+     uint16_t tail = sReceiveFifo.mTail;
+ 
++    UART_DIAG_RX_POLL((uint16_t)(tail - sReceiveFifo.mHead) % kReceiveFifoSize);
++
+     // If the data wraps around, process the first part
+     if (sReceiveFifo.mHead > tail)
+     {
+@@ -161,6 +212,33 @@
+     }
+ }
+ 
++static void startReceive(void)
++{
++    sReceiveFifo.mHead = 0;
++    sReceiveFifo.mTail = 0;
++
++    // When one receive request is completed, the other buffer is used for a separate receive request, issued
++    // immediately.
++    UARTDRV_Receive(sl_uartdrv_usart_vcom_handle, sReceiveBuffer1, RECEIVE_BUFFER_SIZE, receiveDone);
++    UARTDRV_Receive(sl_uartdrv_usart_vcom_handle, sReceiveBuffer2, RECEIVE_BUFFER_SIZE, receiveDone);
++}
++
++#endif // OT_RCP_UART_LEGACY_RX
++
++static volatile bool sTxComplete = false;
++
++static void transmitDone(UARTDRV_Handle_t aHandle, Ecode_t aStatus, uint8_t *aData, UARTDRV_Count_t aCount)
++{
++    OT_UNUSED_VARIABLE(aHandle);
++    OT_UNUSED_VARIABLE(aStatus);
++    OT_UNUSED_VARIABLE(aData);
++    OT_UNUSED_VARIABLE(aCount);
++
++    // This value will be used later in processTransmit() to call otPlatUartSendDone()
++    sTxComplete = true;
++    otSysEventSignalPending();
++}
++
+ static void processTransmit(void)
+ {
+     // NOTE: This check needs to be done in here and cannot be done in transmitDone because the transmit may not be
+@@ -196,13 +274,7 @@
+     GPIO_ExtIntConfig(SL_UARTDRV_USART_VCOM_RX_PORT, SL_UARTDRV_USART_VCOM_RX_PIN, intNo, false, true, true);
+ #endif
+ 
+-    sReceiveFifo.mHead = 0;
+-    sReceiveFifo.mTail = 0;
+-
+-    // When one receive request is completed, the other buffer is used for a separate receive request, issued
+-    // immediately.
+-    UARTDRV_Receive(sl_uartdrv_usart_vcom_handle, sReceiveBuffer1, RECEIVE_BUFFER_SIZE, receiveDone);
+-    UARTDRV_Receive(sl_uartdrv_usart_vcom_handle, sReceiveBuffer2, RECEIVE_BUFFER_SIZE, receiveDone);
++    startReceive();
+ 
+ #ifdef SL_CATALOG_KERNEL_PRESENT
+ exit:

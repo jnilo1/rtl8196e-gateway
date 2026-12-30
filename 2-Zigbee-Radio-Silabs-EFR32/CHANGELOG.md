@@ -4,6 +4,28 @@ All notable changes to the EFR32 firmware and tooling are documented here.
 
 ---
 
+## [Unreleased]
+
+### OT-RCP — bytes from the host are no longer lost when an interrupt is late
+
+- `otbr-agent` could stop with `radio tx timeout`: a transmit command reached the radio with
+  bytes missing. The radio received in 128-byte DMA buffers, and an interrupt started each
+  one. When that interrupt was late, the USART overflowed. RTS did not prevent it: it is
+  never lowered.
+- The DMA now writes round and round in a 1024-byte ring, without any interrupt
+  (`26-OT-RCP/patches/uartdrv_uart.patch`). `uartdrv` backend only; the `iostream` builds
+  do not change.
+- `UART_DIAG=1 ./build_ot_rcp.sh` builds a measurement firmware that counts overflows, line
+  errors and late interrupts (`26-OT-RCP/README.md`).
+- **Tested** on a Lidl gateway (v4.8.2, `otbr-agent` v2026.12.0) under a steady stream of
+  multicast frames, with interrupts masked on purpose for 200 us every 5 ms. The previous
+  reception: 7 timeouts in 100 s, each with USART overflows, and the same `Framing error 6`
+  as in the field. The new one: none in 100 s, about 4,800 frames, and none in 60 s with
+  interrupts masked for 2 ms. The normal build, with the new `otbr-agent`: 8 minutes,
+  about 23,600 frames, no timeout. No Thread device was attached.
+- **Not known:** how often the interrupt is late on a gateway in normal use. The prebuilt
+  images are not rebuilt yet.
+
 ## [4.8.2] - 2026-12-14
 
 ### Docker — Mosquitto pinned to 2.1.4 (security fix)

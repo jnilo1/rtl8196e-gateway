@@ -13,6 +13,7 @@
 #   ./build_ot_rcp.sh                  # Build firmware at default baud (460800)
 #   ./build_ot_rcp.sh 230400           # Build at non-default baud
 #   UART_DRIVER=iostream ./build_ot_rcp.sh   # force the UART backend
+#   UART_DIAG=1 ./build_ot_rcp.sh            # measurement build, see below
 #   ./build_ot_rcp.sh clean            # Clean build directory
 #   ./build_ot_rcp.sh --help           # Show this help
 #
@@ -25,6 +26,14 @@
 #   <flow> = hw|sw|none; <driver> = uartdrv|iostream (auto: sw->iostream,
 #   hw|none->uartdrv; UART_DRIVER= forces it) (#145). Non-lidl BOARD= builds
 #   add a -<board> suffix last.
+#   BUILD_DIR= and OUTPUT_DIR= move the build tree and the output.
+#
+# Measurement builds (uartdrv only, for the bench): UART_DIAG=1 counts late DMA
+# interrupts, lost bytes and line errors on the receive path and logs them to
+# the host (patches/uart_diag.c). They go to build-diag/, never to firmware/.
+#   UART_DIAG_LEGACY=1    the SDK's receive path (an interrupt starts each DMA
+#                         buffer), to compare
+#   UART_DIAG_HOLD_US=N   mask interrupts N us every 5 ms, to provoke the loss
 #
 # J. Nilo - January 2026; baud parameter added April 2026;
 #           iostream backend selector July 2026 (#142)
@@ -32,8 +41,15 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-BUILD_DIR="${SCRIPT_DIR}/build"
-OUTPUT_DIR="${SCRIPT_DIR}/firmware"
+BUILD_DIR="${BUILD_DIR:-${SCRIPT_DIR}/build}"
+UART_DIAG="${UART_DIAG:-0}"
+UART_DIAG_LEGACY="${UART_DIAG_LEGACY:-0}"
+UART_DIAG_HOLD_US="${UART_DIAG_HOLD_US:-0}"
+if [ "${UART_DIAG}" = "1" ]; then
+    OUTPUT_DIR="${OUTPUT_DIR:-${SCRIPT_DIR}/build-diag}"
+else
+    OUTPUT_DIR="${OUTPUT_DIR:-${SCRIPT_DIR}/firmware}"
+fi
 PATCHES_DIR="${SCRIPT_DIR}/patches"
 
 # Project root (for auto-detecting silabs-tools)
@@ -88,6 +104,17 @@ case "${UART_DRIVER}" in
     *)  echo "Error: UART_DRIVER='${UART_DRIVER}' (expected uartdrv or iostream)" >&2
         exit 1 ;;
 esac
+DIAG_TAG=""
+if [ "${UART_DIAG}" = "1" ]; then
+    [ "${UART_DRIVER}" = "uartdrv" ] || {
+        echo "Error: UART_DIAG=1 needs the uartdrv backend" >&2; exit 1; }
+    DIAG_TAG="-diag"
+    [ "${UART_DIAG_LEGACY}" = "1" ] && DIAG_TAG="${DIAG_TAG}-legacy"
+    [ "${UART_DIAG_HOLD_US}" != "0" ] && DIAG_TAG="${DIAG_TAG}-hold${UART_DIAG_HOLD_US}"
+elif [ "${UART_DIAG_LEGACY}" != "0" ] || [ "${UART_DIAG_HOLD_US}" != "0" ]; then
+    echo "Error: UART_DIAG_LEGACY and UART_DIAG_HOLD_US need UART_DIAG=1" >&2
+    exit 1
+fi
 
 # Default baud — historical OT-RCP default and tested ceiling.
 DEFAULT_BAUD=460800
@@ -101,7 +128,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        sed -n '2,16p' "$0"
+        sed -n '2,36p' "$0"
         echo
         echo "Tested bauds: ${TESTED_BAUDS}"
         echo "Default baud: ${DEFAULT_BAUD}"
@@ -289,6 +316,24 @@ if [ -f "${PATCHES_DIR}/sl_rail_util_pti_config.h" ]; then
     echo "  - Copied PTI config (disabled, suppressed spurious warning)"
 fi
 
+# Receive path of the uartdrv backend: compile a patched copy of the SDK file
+# (continuous DMA reception, hooks for UART_DIAG=1) instead of the SDK's own.
+if [ "${UART_DRIVER}" = "uartdrv" ]; then
+    cp "${GECKO_SDK}/protocol/openthread/platform-abstraction/efr32/uartdrv_uart.c" .
+    patch --fuzz=0 -p1 < "${PATCHES_DIR}/uartdrv_uart.patch"
+    grep -q '/efr32/uartdrv_uart\.c' ${PROJECT_NAME}.project.mak || {
+        echo "ERROR: uartdrv_uart.c not found in ${PROJECT_NAME}.project.mak" >&2; exit 1; }
+    sed -i -E 's#[^ ]*/efr32/uartdrv_uart\.c#uartdrv_uart.c#g' ${PROJECT_NAME}.project.mak
+    if [ "${UART_DIAG}" = "1" ]; then
+        cp "${PATCHES_DIR}/uart_diag.c" "${PATCHES_DIR}/uart_diag.h" .
+        printf '\n#include "uart_diag.c"\n' >> uartdrv_uart.c
+        sed -i "1i #define OT_RCP_UART_DIAG 1\n#define UART_DIAG_HOLD_US ${UART_DIAG_HOLD_US}" uartdrv_uart.c
+        [ "${UART_DIAG_LEGACY}" = "1" ] && sed -i '1i #define OT_RCP_UART_LEGACY_RX 1' uartdrv_uart.c
+        echo "  - MEASUREMENT BUILD: UART counters${DIAG_TAG#-diag}"
+    fi
+    echo "  - Patched uartdrv_uart.c (continuous DMA reception)"
+fi
+
 # Patch Makefile
 ARM_GCC_DIR=$(dirname $(dirname $(which arm-none-eabi-gcc)))
 echo "  - Setting ARM_GCC_DIR to ${ARM_GCC_DIR}"
@@ -340,7 +385,7 @@ SRC_BASE="build/debug/${PROJECT_NAME}"
 # Flow-control + UART-driver type in the filename (#145). OT-RCP honours all
 # three flow modes; the driver is always spelled out (uartdrv|iostream).
 FLOW_TAG="${BOARD_UART_FLOW}"
-OUT_BASE="${PROJECT_NAME}-${BAUD}-${FLOW_TAG}-${UART_DRIVER}${BOARD_SUFFIX}"
+OUT_BASE="${PROJECT_NAME}-${BAUD}-${FLOW_TAG}-${UART_DRIVER}${DIAG_TAG}${BOARD_SUFFIX}"
 
 if [ -f "${SRC_BASE}.s37" ]; then
     # Only remove the specific files we're about to rewrite — preserve other

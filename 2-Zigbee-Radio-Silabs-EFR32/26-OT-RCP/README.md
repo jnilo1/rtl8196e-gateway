@@ -125,6 +125,22 @@ type (`hw`) and UART driver (`uartdrv`; a `sw` board builds `-sw-iostream`, #145
   `otbr-agent` opens `/dev/ttyS1` without `CRTSCTS`, the kernel UART
   driver does not engage `MCR_AFE`, and the RX FIFO can overrun under
   bursty Spinel traffic at 460800 — this was the root cause of #89.
+  In the other direction, the radio never lowers RTS: it does not hold the host
+  back, so its receive path must keep up by itself (next item).
+- **Continuous reception:** `patches/uartdrv_uart.patch` replaces the receive path
+  of the SDK's `uartdrv_uart.c`. The SDK fills 128-byte DMA buffers and an interrupt
+  starts each one; when that interrupt is late, the USART overflows and `otbr-agent`
+  reports `radio tx timeout`. Here the DMA writes round and round in a 1024-byte ring
+  (22 ms at 460800 baud) without the CPU. The build compiles a patched copy; the
+  SDK is not modified.
+- **Do not let the USART drive RTS** (`uartdrvFlowControlHwUart`) to solve this. Measured
+  on a Lidl gateway, with the RTS pin at its right location: the bytes are no longer
+  lost, but most stops insert a stray `0xFF` in the stream, which breaks the command
+  just the same.
+- **Measurement builds:** `UART_DIAG=1 ./build_ot_rcp.sh` counts USART
+  overflows, line errors and, with `UART_DIAG_LEGACY=1`, late DMA interrupts and logs them to the
+  host (`UART diag:` lines of `otbr-agent`). `./build_ot_rcp.sh --help` lists the
+  options, `patches/uart_diag.c` explains the counters. For a bench only.
 - **Hardware radio acceleration:** All 802.15.4 MAC operations in hardware.
 - **Baud rate: 460800 default** (aligned with OpenThread's own default).
   All bauds up to 892857 work with the in-kernel UART bridge on kernel
@@ -282,6 +298,8 @@ alternative, and troubleshooting.
 │   ├── main.c                   # Entry point (RTL8196E boot delay)
 │   ├── app.c / app.h            # OT instance init + hardware watchdog
 │   ├── sl_uartdrv_usart_vcom_config.h  # UART: 460800, HW flow control
+│   ├── uartdrv_uart.patch       # Continuous UART reception, applied to a copy of the SDK file
+│   ├── uart_diag.c / .h         # UART counters (UART_DIAG=1 builds only)
 │   └── sl_rail_util_pti_config.h       # PTI disabled (suppresses SDK warning)
 ├── docker/                      # Docker Compose stacks
 │   ├── README.md                # Full setup guide (3 use cases)
