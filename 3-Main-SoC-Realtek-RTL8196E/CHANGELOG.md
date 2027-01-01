@@ -8,6 +8,16 @@ rootfs (33-), and userdata (34-).
 
 ## [Unreleased]
 
+### Flash scripts — an upgrade from another network is refused before the reboot
+
+- From a virtual machine behind NAT, `flash_install_rtl8196e.sh <IP>` and `flash_remote.sh`
+  reached the gateway over SSH, rebooted it into its bootloader with an address of the
+  virtual network (`10.0.2.6`), and could not find it again. Nothing was written, but the
+  gateway stayed in its bootloader until a power cycle.
+- Both now stop before the reboot when the bootloader address is derived from this computer's
+  network and the gateway is reached through a router or another interface. An address given
+  with `--boot-ip`, `BOOT_IP` or `gateway.env` is not checked this way.
+
 ## [4.9.3] - 2026-12-27
 
 ### Userdata — otbr-agent no longer crashes (#187)

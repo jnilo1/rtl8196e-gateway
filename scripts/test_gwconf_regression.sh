@@ -281,6 +281,33 @@ ck "stated wins, cold"     "10.42.0.9" "$(lib 'gwconf_cold_boot_ip')"
 ck "stated wins, boothold" "10.42.0.9" "$(lib 'gwconf_boot_ip')"
 : > "$TMP/gateway.env"
 
+# --- 9c. a derived bootloader address needs the gateway's own segment ---------
+
+# SSH reaches a gateway through NAT or a router, its bootloader does not. The
+# fake answers `ip route get` for the gateway and for the bootloader address.
+section "9c. Derived bootloader address refused off the gateway's segment"
+fake_routes() { # fake_routes <route to gateway> <route to bootloader>
+    mkdir -p "$TMP/bin"
+    cat > "$TMP/bin/ip" <<EOF
+#!/bin/bash
+case "\$*" in
+  "-4 route get 192.168.1.50") echo "192.168.1.50 $1" ;;
+  "-4 route get 10.0.2.6") echo "10.0.2.6 $2" ;;
+  *) exit 1 ;;
+esac
+EOF
+    chmod +x "$TMP/bin/ip"
+}
+SEG='gwconf_check_boot_segment 192.168.1.50 10.0.2.6 2>/dev/null && echo ok || echo refused'
+fake_routes "via 10.0.2.2 dev eth0 src 10.0.2.15" "dev eth0 src 10.0.2.15"
+ck "gateway behind NAT or a router" "refused" "$(lib "$SEG")"
+fake_routes "dev eth1 src 192.168.1.10" "dev eth0 src 10.0.2.15"
+ck "gateway on another interface"   "refused" "$(lib "$SEG")"
+fake_routes "dev eth0 src 192.168.1.10" "dev eth0 src 10.0.2.15"
+ck "gateway on the same segment"    "ok"      "$(lib "$SEG")"
+no_ip
+ck "routes unreadable: no opinion"  "ok"      "$(lib "$SEG")"
+
 # --- 10. the invariant: nothing changed on the historic subnet ---------------
 
 section "10. Non-regression on this host's real LAN"

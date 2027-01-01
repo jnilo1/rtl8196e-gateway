@@ -555,6 +555,11 @@ EOF
                 BOOT_IP="$GWCONF_BOOT"
                 echo "Bootloader address: ${BOOT_IP}$(gwconf_source_note "$GWCONF_BOOT_SOURCE")"
             fi
+            # Derived from this host's LAN, which SSH does not prove to be the
+            # gateway's (NAT, router). require_boot_l2 below cannot tell.
+            if gwconf_boot_ip_is_derived; then
+                gwconf_check_boot_segment "$fw_host" "$BOOT_IP" || exit 1
+            fi
         fi
 
         # Confirm the host can TFTP to the bootloader before tipping the

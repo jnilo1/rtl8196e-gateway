@@ -67,7 +67,15 @@ LINUX_IP=""
 # BOOT_IP precedence: --boot-ip flag > BOOT_IP env > gateway.env > an address on
 # this host's own segment > the historic 192.168.1.6. The flag is captured into
 # BOOT_IP_FLAG during parsing and applied after the loop.
-BOOT_IP="${BOOT_IP:-$(gwconf_boot_ip)}"
+# BOOT_IP_DERIVED=1 when the address comes from this host's LAN: it is then
+# checked against the gateway's own segment before boothold hands it over.
+BOOT_IP_DERIVED=0
+if [ -z "${BOOT_IP:-}" ]; then
+    # Not $(gwconf_boot_ip): a command substitution would lose the source.
+    gwconf_resolve_boot_ip
+    BOOT_IP="$GWCONF_BOOT"
+    if gwconf_boot_ip_is_derived; then BOOT_IP_DERIVED=1; fi
+fi
 BOOT_IP_FLAG=""
 # Optional kernel-image override, forwarded to flash_kernel.sh --image (e.g.
 # --image kernel-img/lidl/kernel-7.3.img). Honored for the kernel component only.
@@ -156,7 +164,7 @@ done
 # Apply --boot-ip override (flag > env > default), resolving a hostname if one
 # was given (the on-device boothold/bootloader need a literal IPv4 — resolve
 # host-side). A dotted-quad passes through unchanged.
-[ -n "$BOOT_IP_FLAG" ] && BOOT_IP="$BOOT_IP_FLAG"
+[ -n "$BOOT_IP_FLAG" ] && { BOOT_IP="$BOOT_IP_FLAG"; BOOT_IP_DERIVED=0; }
 if BOOT_IP_RESOLVED="$(resolve_ipv4 "$BOOT_IP")"; then
     [ "$BOOT_IP_RESOLVED" != "$BOOT_IP" ] && echo "Resolved BOOT_IP '$BOOT_IP' -> $BOOT_IP_RESOLVED"
     BOOT_IP="$BOOT_IP_RESOLVED"
@@ -251,6 +259,12 @@ else
 fi
 
 echo "Gateway is running Linux at ${LINUX_IP}:${SSH_PORT}."
+
+# SSH crosses routers and NAT, the bootloader's TFTP server does not. Refuse now,
+# while Linux is still up, rather than after the reboot.
+if [ "$BOOT_IP_DERIVED" = 1 ]; then
+    gwconf_check_boot_segment "$LINUX_IP" "$BOOT_IP" || exit 1
+fi
 
 # --- step 2: verify SSH access + devmem -------------------------------------
 # (SSH helpers were sourced near the top, before argument parsing.)
