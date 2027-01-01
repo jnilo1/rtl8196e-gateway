@@ -582,6 +582,53 @@ gwconf_boot_ip_is_derived() {
     case "${GWCONF_BOOT_SOURCE:-}" in "derived from "*) return 0 ;; *) return 1 ;; esac
 }
 
+# gwconf_check_boot_segment <linux_ip> <boot_ip> — refuse a DERIVED bootloader
+# address when this host is not on the gateway's own segment.
+#
+# The derivation assumes this host's LAN is the gateway's. SSH does not prove
+# it: it crosses routers and NAT, while the bootloader only answers on its own
+# segment. From a virtual machine behind NAT, boothold would hand the bootloader
+# an address of the virtual network, where nobody can reach it. Checking that
+# <boot_ip> itself is on-link cannot catch this — an address derived from this
+# host's subnet always is. So compare the two routes: the running gateway must be
+# reached without a router, through the interface that leads to <boot_ip>.
+#
+# Call it after gwconf_resolve_boot_ip, only when that address was derived, and
+# BEFORE boothold: a stated address is the user's decision. <linux_ip> may be a
+# hostname. Prints the reason and returns 1 on refusal; returns 0 when fine, or
+# when the routes cannot be read (the callers' other checks then apply).
+gwconf_check_boot_segment() {
+    local gw boot="${2:-}" gw_route gw_dev boot_dev why
+    gw="$(gwconf_resolve_host "${1:-}")" || return 0
+    gw_route="$(ip -4 route get "$gw" 2>/dev/null | head -1)"
+    gw_dev="$(printf '%s\n' "$gw_route" \
+        | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+    boot_dev="$(ip -4 route get "$boot" 2>/dev/null \
+        | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+    [ -n "$gw_dev" ] && [ -n "$boot_dev" ] || return 0
+
+    case " $gw_route " in
+        *" via "*) why="this computer reaches it through a router" ;;
+        *)
+            [ "$gw_dev" = "$boot_dev" ] && return 0
+            why="this computer reaches it through ${gw_dev}, not ${boot_dev}"
+            ;;
+    esac
+
+    echo "Error: the gateway (${gw}) is not on the network the bootloader address" >&2
+    echo "${boot} was derived from: ${why}." >&2
+    echo "The bootloader only answers on its own network segment, so it could not be" >&2
+    echo "reached at that address." >&2
+    echo "" >&2
+    echo "  - In a virtual machine: set its network adapter to bridged, not NAT." >&2
+    echo "  - Otherwise: run this from a Linux machine on the gateway's own network." >&2
+    echo "  - If this computer is on that network through another interface: pass a" >&2
+    echo "    free address of that network with --boot-ip." >&2
+    echo "" >&2
+    echo "Nothing was changed: the gateway is still running its current firmware." >&2
+    return 1
+}
+
 # gwconf_cold_boot_ip — the bootloader address to use when the gateway is ALREADY
 # sitting at a bootloader prompt.
 #

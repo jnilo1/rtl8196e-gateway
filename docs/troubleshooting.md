@@ -158,6 +158,20 @@ A kernel too old to declare the page is the other case: `boothold` then refuses
 to write and the script stops immediately, saying so, with the gateway still
 running its current firmware.
 
+### The gateway is not on the network the bootloader address was derived from
+
+An upgrade stops with this message before rebooting the gateway. SSH works through
+a router or NAT, but the bootloader only answers on its own network segment. Set
+the virtual machine's network adapter to **bridged**, or run the script from a
+Linux machine on the gateway's network.
+
+If the computer is on that network through a second interface, pass a free address
+of that network with `--boot-ip`.
+
+Older releases did not check this: they rebooted the gateway and then reported
+`bootloader not detected after boothold`, with an address such as `10.0.2.6`.
+Nothing is written in that case; a power cycle brings the gateway back.
+
 ### Bootloader not detected
 
 The stock bootloader normally listens at `192.168.1.6`. The computer needs an
