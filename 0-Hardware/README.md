@@ -99,11 +99,18 @@ Every board listed here runs the standard `BOARD=lidl` images unmodified.
 | Retail model | PCB | Case connector | Status |
 | --- | --- | --- | --- |
 | Silvercrest SmartHome Gateway SGWZ 1 A2 / HG07132 (original) | TYGWZ1 REV1.0.2.7, shown above | micro-USB | Reference board for this project |
-| Silvercrest SmartHome Gateway SGWZ 1 A1 / HG06339 (IAN 341809_1910) | not recorded | micro-USB | Community-tested with v4.8.0 ([discussion #176](https://github.com/jnilo1/rtl8196e-gateway/discussions/176)) |
+| Silvercrest SmartHome Gateway SGWZ 1 A1 / HG06339 (IAN 341809_1910) | TYGWZ1 REV1.0.2.7, same as the reference | micro-USB | Community-tested with v4.8.0 and v4.9.1, NCP mode ([discussion #176](https://github.com/jnilo1/rtl8196e-gateway/discussions/176)) |
 | LIVARNOLUX HG06322 | not recorded | micro-USB | Tested by the maintainer |
 | Silvercrest SGWZ 1 B2 / HG09101 | TYGWZ1 V2.0.1 | USB-C | Community-tested with v4.7.0 ([discussion #166](https://github.com/jnilo1/rtl8196e-gateway/discussions/166)) |
 | MEGOS Smart Home Gateway 141M100GW (Aldi) | TYGWZ1 REV1.0.3 | micro-USB | Same board as the reference, identified from photos; installation not yet reported ([discussion #174](https://github.com/jnilo1/rtl8196e-gateway/discussions/174)) |
 | NEO NAS-ZW05B0 (packaging: GW01B / NAS-GW01B), Shenzhen NEO Electronics | not recorded | USB-C | Community-tested with v4.7.0 ([discussion #169](https://github.com/jnilo1/rtl8196e-gateway/discussions/169)) |
+| Unbranded Tuya "Zigbee LAN Gateway" (no model number on the label) | edge marking `324689A_Y656_251016` | USB-C | Community-tested with v4.9.3 as a standalone Zigbee router; NCP mode not tested ([discussion #192](https://github.com/jnilo1/rtl8196e-gateway/discussions/192)) |
+
+On the SGWZ 1 A1 / HG06339 the second report confirms the reference PCB, the same
+J1 pinout, a GigaDevice 25Q127CSIG 16 MiB flash (JEDEC `c84018`) and a TYZS4
+radio module. The 32 MiB RAM is an EtronTech EM6AA160TSE-5G. The stock
+bootloader (Realtek `v3.4T-pre2`) accepted `Esc`, sent continuously from before
+power-on.
 
 On TYGWZ1 V2.0.1 the report confirms the same J1 serial pinout, a GD25Q128
 16 MiB flash (JEDEC `c84018`, as on the reference board), 32 MiB RAM and a
@@ -128,6 +135,12 @@ not been tested. Two practical notes:
 - once installed, the gateway reports itself as `Lidl Silvercrest Gateway` in
   `/proc/device-tree/model` and `/proc/cpuinfo`. This is expected: it runs the
   Lidl image.
+
+The unbranded "Zigbee LAN Gateway" closely resembles the NEO hub: same J1
+pinout, TYZS4-IPEX radio module, stock partition layout and stock bootloader
+(Realtek `v3.4T-pre2`), which ignored `Esc` here too and was reached with the
+same last-resort method. The report confirms 32 MiB of EtronTech DDR1 RAM and a
+16 MiB flash marked `MD 25Q128SIG` (JEDEC `c84018`).
 
 ## J1 pinout
 
