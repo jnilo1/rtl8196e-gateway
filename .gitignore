@@ -27,6 +27,7 @@ node_modules/
 
 # Build directories
 build/
+build-diag/
 out/
 Output/
 

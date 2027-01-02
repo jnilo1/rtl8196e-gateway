@@ -18,6 +18,18 @@ rootfs (33-), and userdata (34-).
   network and the gateway is reached through a router or another interface. An address given
   with `--boot-ip`, `BOOT_IP` or `gateway.env` is not checked this way.
 
+### Userdata — otbr-agent recovers from a radio timeout without exiting
+
+- After `radio tx timeout`, `otbr-agent` ended with code 6 and `keepalive` restarted it. It is
+  now built with `OT_RCP_RESTORATION_MAX_COUNT=3`: it resets the radio, restores its state
+  and goes on, and exits only if that fails. The 5-second wait before the timeout remains.
+- This is the safety net. The cause is addressed in the radio firmware: see
+  `2-Zigbee-Radio-Silabs-EFR32/CHANGELOG.md`.
+- **Tested** on a Lidl gateway, with a radio firmware that loses bytes on purpose: 18 timeouts
+  in 100 s, 18 recoveries, the same process throughout, still leader, transmit power
+  kept. No device was attached to that network; in a simulation on a PC, a child had to
+  attach again once in two recoveries. The prebuilt `otbr-agent` is not rebuilt yet.
+
 ## [4.9.3] - 2026-12-27
 
 ### Userdata — otbr-agent no longer crashes (#187)
